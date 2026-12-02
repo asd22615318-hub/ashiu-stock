@@ -1,3 +1,4 @@
+// Asset release 2026-12-02: post-market warrant top-20 rankings.
 import { CNN_SOURCE, CNN_ARCHIVE, normalizeFearGreed } from './fear-greed-data.mjs';
 import { latestTxQuote } from './tx-quote.mjs';
 import { checkClosingQuotes } from './quote-watchdog.mjs';
