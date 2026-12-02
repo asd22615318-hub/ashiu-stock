@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parent
 URL='https://histock.tw/stock/warrantstats.aspx'
 GROUPS={'gCall_Desc':'認購買超','gCall':'認購賣超','gPut_Desc':'認售買超','gPut':'認售賣超'}
 def parse(source):
-    date=re.search(r'id="lUpdateTime"[^>]*>(\d{4}/\d{2}/\d{2})',source)
+    date=re.search(r'id="lUpdateTime"[^>]*>(?:\s*<[^>]+>)*\s*(\d{4}/\d{2}/\d{2})',source)
     if not date: raise ValueError('Missing report date')
     groups=[]
     for key,label in GROUPS.items():
