@@ -1,6 +1,13 @@
 name: Update public warrant rankings
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - warrant_data.py
+      - .github/workflows/warrants.yml
+  schedule:
+    # Taipei 17:10, then half-hour retries through 20:40; last published source date is retained.
+    - cron: '10,40 9-12 * * MON-FRI'
 permissions:
   contents: write
 concurrency:
