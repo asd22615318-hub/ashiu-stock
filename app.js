@@ -166,7 +166,7 @@ function matchesEmaSetup(stock,date){
  return stock.t.close>ema60+1e-9&&adx14(bars)>15+1e-9;
 }
 
-function analyze(stock,p){const a=stock.bars,i=a.length-1,t=a[i],prev=a[i-1],m5=ma(a,i,5),n=p.highPeriod;
+function analyze(stock,p,withStructure=true){const a=stock.bars,i=a.length-1,t=a[i],prev=a[i-1],m5=ma(a,i,5),n=p.highPeriod;
  const ratioAt=k=>k>=p.volPeriod? a[k].volume/avg(a.slice(k-p.volPeriod,k).map(b=>b.volume)):null;
  const ratio=ratioAt(i),bodyLow=Math.min(t.open,t.close),range=t.high-t.low,upper=range?(t.high-Math.max(t.open,t.close))/range:0,lower=range?(bodyLow-t.low)/range:0;
  const nearMA=m5!==null&&t.close>=m5*(1-p.tolerance/100)&&t.close<=m5*1.03;
@@ -178,9 +178,9 @@ function analyze(stock,p){const a=stock.bars,i=a.length-1,t=a[i],prev=a[i-1],m5=
  const shadowStrength=prev?(t.close>=prev.close?'收復昨日收盤':Math.abs(t.close/prev.close-1)<=.01?'接近昨日收盤':Math.abs(t.close/prev.low-1)<=.01?'接近昨日低點':null):null;
  const m10=ma(a,i,10);
  const m20=ma(a,i,20),m60=ma(a,i,60),w20=weeklyMA(a);
- const halfCross=strongestHalfCross(a);
+ const halfCross=withStructure?strongestHalfCross(a):null;
  const signals={justCross:justCrossPass(a),halfCross:!!halfCross,extremeDance:!!prevHigh&&black&&shrink&&(t.open-t.close)/t.open>=.03&&m10!==null&&Math.abs(t.close/m10-1)<=.025,nearCrossPro:nearCrossProPass(t.close,m20,m60),nearCross:w20!==null&&m20!==null&&m60!==null&&t.close>w20&&t.close>m60&&t.close<m20,dragon,dance:!!prev&&i>=6&&prev.close<prev.open&&prev.high>prev.open&&prev.volume>avg(a.slice(i-6,i-1).map(b=>b.volume))&&t.volume<avg(a.slice(i-5,i).map(b=>b.volume))&&m5!==null&&t.close>=m5*.975&&t.close<=m5*1.03,sword:t.close>t.open&&upper>=p.wick/100&&burst,mother:prev&&t.high<=prev.high&&t.low>=prev.low&&shrink&&t.volume<prev.volume,shadow:prev&&t.low<prev.low&&lower>=p.wick/100&&!!shadowStrength,panther:black&&t.high>t.open&&i>=5&&t.volume>avg(a.slice(i-5,i).map(b=>b.volume)),swordDance:dragon&&prevWick>=p.wick/100,smallDance:dragon&&prev.close<prev.open&&prevShort&&!prevHigh};
- const structure=structurePatterns(a);Object.assign(signals,{headShoulders:structure.headShoulders,triangle:structure.triangle,fallingWedge:structure.fallingWedge,vcp:structure.vcp});
+ const structure=withStructure?structurePatterns(a):{headShoulders:false,triangle:false,fallingWedge:false,vcp:false,notes:{}};Object.assign(signals,{headShoulders:structure.headShoulders,triangle:structure.triangle,fallingWedge:structure.fallingWedge,vcp:structure.vcp});
  const periods=[5,10,20,60,120,240],highs=[5,10,20,60,120,360];
  const stand=periods.map(n=>{let m=ma(a,i,n);return m===null?null:t.close+1e-9>=m;});
  const fresh=highs.map(n=>i>=n-1?t.close>max(a.slice(i-n+1,i-2),'close'):null);
