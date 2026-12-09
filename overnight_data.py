@@ -108,6 +108,23 @@ def update(root, market_path=None):
             except Exception as exc:
                 errors[code]=str(exc)[:140]
             if i%50==0: print('Daily branch reports',i,'/',len(pending),'valid',len(reports),flush=True)
+    # Retry only missing reports; keep successful reports from this run.
+    # Transient upstream timeouts must not leave a silent incomplete snapshot.
+    for attempt in range(2):
+        missing=[s for s in universe if s['code'] not in reports]
+        if not missing:break
+        time.sleep(3 * (attempt + 1))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            work={pool.submit(fetch,s):s['code'] for s in missing}
+            for future in concurrent.futures.as_completed(work):
+                code=work[future]
+                try:
+                    key,report=future.result()
+                    reports[key]=report
+                    errors.pop(code,None)
+                except Exception as exc:
+                    errors[code]=str(exc)[:140]
+        print('Retry',attempt+1,'remaining missing',len(errors),flush=True)
     if not reports:
         raise ValueError('No valid single-session reports; preserve previous snapshot')
     cache_path.write_text(json.dumps({'date':day,'reports':reports},ensure_ascii=False,separators=(',',':')),encoding='utf-8')
