@@ -61,7 +61,7 @@ export async function checkClosingQuotes(scheduledTime, env, request = fetch) {
     checks.overnight = async () => {
       if (!quotesCurrent) return 'awaiting-quotes';
       const snapshot = await readSnapshot(env, 'overnight-data.json');
-      return snapshot?.date >= day ? 'already-current' :
+      return snapshot?.date >= day && snapshot.available === snapshot.requested && !Object.keys(snapshot.errors || {}).length ? 'already-current' :
         dispatchIfIdle('overnight.yml', [], headers, request);
     };
   }
