@@ -6,26 +6,96 @@ on:
       - overnight_data.py
       - broker_data.py
       - .github/workflows/overnight.yml
+  workflow_run:
+    workflows: ['Refresh closing quotes quickly']
+    types: [completed]
+    branches: [main]
   schedule:
-    # Taiwan 18:20 / 19:20, after the first closing quote snapshot.
-    - cron: '20 10,11 * * 1-5'
+    # Taiwan 18:20 through 22:20, retry every 30 minutes.
+    - cron: '20,50 10-13 * * 1-5'
+    - cron: '20 14 * * 1-5'
 env:
   PYTHONUTF8: '1'
 permissions:
   contents: write
+  checks: read
 concurrency:
   group: overnight-branch-update
   cancel-in-progress: false
 jobs:
   update:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check trading day and snapshot freshness
+        id: freshness
+        shell: python
+        run: |
+          import gzip, json, os
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          now = datetime.now(timezone(timedelta(hours=8)))
+          day = now.date().isoformat()
+          calendar = json.loads(Path('prison-seed.json').read_text(encoding='utf-8'))
+          if calendar.get('calendar_year') != now.year or not isinstance(calendar.get('closed_dates'), list):
+              raise RuntimeError('Trading calendar unavailable or outdated')
+          due = now.weekday() < 5 and day not in calendar['closed_dates'] and (now.hour, now.minute) >= (18, 20)
+          if due:
+              market = json.loads(gzip.decompress(Path('seed.json.gz').read_bytes()))
+              dates = {m: max((s['bars'][-1]['date'] for s in market['stocks'] if s.get('market') == m and s.get('bars')), default='') for m in ['上市', '上櫃']}
+              if any(value != day for value in dates.values()):
+                  raise RuntimeError('Closing quotes not current: ' + str(dates))
+              prior = json.loads(Path('overnight-seed.json').read_text(encoding='utf-8'))
+              due = not (prior.get('date') == day and prior.get('available', 0) == prior.get('requested', -1) and not prior.get('errors'))
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write('needed=' + str(due).lower() + '\n')
+          print('Overnight update required:', due, 'Taipei date:', day)
       - name: Collect single-session Top-15 reports
+        if: steps.freshness.outputs.needed == 'true'
         run: python overnight_data.py
       - name: Publish dated branch snapshot
+        if: steps.freshness.outputs.needed == 'true'
         run: python publish_snapshots.py overnight-seed.json
+      - name: Verify current complete branch data
+        if: steps.freshness.outputs.needed == 'true'
+        shell: python
+        run: |
+          import json
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          data = json.loads(Path('overnight-seed.json').read_text(encoding='utf-8'))
+          day = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
+          if data.get('date') != day or data.get('available', 0) != data.get('requested', -1) or data.get('errors'):
+              raise RuntimeError('Incomplete overnight snapshot: ' + str({k: data.get(k) for k in ['date','requested','available','errors']}))
+          print('Verified current complete overnight data:', day, 'signals:', data.get('matched'))
+      - name: Confirm the Cloudflare deployment
+        if: steps.freshness.outputs.needed == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $revision = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or !$revision) { throw 'Cannot identify the published revision.' }
+          $url = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/commits/$revision/check-runs"
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $deadline = (Get-Date).AddMinutes(8)
+          do {
+            $result = Invoke-RestMethod -Uri $url -Headers $headers -TimeoutSec 20
+            $build = $result.check_runs |
+              Where-Object { $_.name -eq 'Workers Builds: ashiu-stock-private' } |
+              Sort-Object id -Descending | Select-Object -First 1
+            if ($build.status -eq 'completed') {
+              if ($build.conclusion -ne 'success') { throw "Cloudflare deployment ended with $($build.conclusion) for $revision." }
+              Write-Host "Cloudflare deployment succeeded for $revision."
+              exit 0
+            }
+            Start-Sleep -Seconds 15
+          } while ((Get-Date) -lt $deadline)
+          throw "Cloudflare deployment was not confirmed for $revision within eight minutes. Check Workers Builds."
