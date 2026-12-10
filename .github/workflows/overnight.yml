@@ -91,6 +91,21 @@ jobs:
             $build = $result.check_runs |
               Where-Object { $_.name -eq 'Workers Builds: ashiu-stock-private' } |
               Sort-Object id -Descending | Select-Object -First 1
+            # Cloudflare may skip an older commit when a newer snapshot supersedes it.
+            # Accept only a successfully built descendant containing this revision.
+            git fetch origin main --quiet
+            if ($LASTEXITCODE -eq 0) {
+              $head = (git rev-parse origin/main).Trim()
+              git merge-base --is-ancestor $revision $head
+              if ($LASTEXITCODE -eq 0 -and $head -ne $revision) {
+                $newer = Invoke-RestMethod -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/commits/$head/check-runs" -Headers $headers -TimeoutSec 20
+                $ready = $newer.check_runs | Where-Object { $_.name -eq 'Workers Builds: ashiu-stock-private' -and $_.status -eq 'completed' -and $_.conclusion -eq 'success' } | Select-Object -First 1
+                if ($ready) {
+                  Write-Host "Cloudflare deployed descendant $head containing snapshot revision $revision."
+                  exit 0
+                }
+              }
+            }
             if ($build.status -eq 'completed') {
               if ($build.conclusion -ne 'success') { throw "Cloudflare deployment ended with $($build.conclusion) for $revision." }
               Write-Host "Cloudflare deployment succeeded for $revision."
