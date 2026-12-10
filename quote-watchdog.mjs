@@ -31,7 +31,7 @@ async function dispatchIfIdle(workflow, related, headers, request) {
 }
 
 export async function checkClosingQuotes(scheduledTime, env, request = fetch) {
-  if (!env.QUOTE_WATCHDOG_GITHUB_TOKEN) return 'awaiting-token';
+  if (!env.QUOTE_WATCHDOG_GITHUB_TOKEN) throw new Error('Backup GitHub authorization is missing; renew the configured secret.');
 
   const taipei = new Date(scheduledTime + 8 * 60 * 60 * 1000);
   const day = taipei.toISOString().slice(0, 10);
@@ -43,6 +43,11 @@ export async function checkClosingQuotes(scheduledTime, env, request = fetch) {
     return 'awaiting-trading-calendar';
   }
   if (status.closed_dates.includes(day)) return 'non-trading-day';
+
+  const health = await updateHealth(env, request);
+  if (!health.healthy) throw new Error('Backup GitHub authorization check failed: ' + health.authorization + ' (HTTP ' + (health.status || 'unknown') + '). Renew QUOTE_WATCHDOG_GITHUB_TOKEN.');
+  if (health.expiration && Date.parse(health.expiration) - scheduledTime < 7 * 86400000)
+    console.warn('Backup GitHub authorization expires within seven days:', health.expiration);
 
   const headers = {
     Authorization: 'Bearer ' + env.QUOTE_WATCHDOG_GITHUB_TOKEN,
@@ -76,4 +81,22 @@ export async function checkClosingQuotes(scheduledTime, env, request = fetch) {
       failures.map(result => result.reason.message).join('; '));
   }
   return outcomes;
+}
+
+export async function updateHealth(env, request = fetch) {
+  const snapshot = await readSnapshot(env, 'quote-update-status.json');
+  if (!env.QUOTE_WATCHDOG_GITHUB_TOKEN)
+    return { healthy: false, authorization: 'missing', snapshot };
+  const response = await request(api + '/workflows/' + quoteWorkflow, {
+    headers: { Authorization: 'Bearer ' + env.QUOTE_WATCHDOG_GITHUB_TOKEN,
+      Accept: 'application/vnd.github+json', 'User-Agent': 'ashiu-stock-quote-watchdog' },
+    signal: AbortSignal.timeout(12000)
+  });
+  const expiration = response.headers.get('github-authentication-token-expiration') || null;
+  if (!response.ok) return { healthy: false, authorization: response.status === 401 ?
+    'invalid-or-expired' : response.status === 403 ? 'permission-denied' : 'unavailable',
+    status: response.status, expiration, snapshot };
+  const workflow = await response.json();
+  return { healthy: workflow.state === 'active', authorization: 'valid',
+    workflow: workflow.state, expiration, snapshot };
 }
