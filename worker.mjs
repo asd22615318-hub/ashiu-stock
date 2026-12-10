@@ -1,7 +1,7 @@
 // Asset release 2026-12-02: post-market warrant top-20 rankings.
 import { CNN_SOURCE, CNN_ARCHIVE, normalizeFearGreed } from './fear-greed-data.mjs';
 import { latestTxQuote } from './tx-quote.mjs';
-import { checkClosingQuotes } from './quote-watchdog.mjs';
+import { checkClosingQuotes, updateHealth } from './quote-watchdog.mjs';
 const encoder = new TextEncoder();
 const sessionCookie = '__Host-ashiu_session';
 const lifetime = 8 * 60 * 60;
@@ -48,6 +48,14 @@ export default {
     const valid = parts.length === 3 && /^\d+$/.test(parts[0]) && /^[a-f0-9]{32}$/.test(parts[1]) && /^[a-f0-9]{64}$/.test(parts[2]) && expiry > now && expiry <= now + lifetime && await equal(parts[2], await sign(parts[0] + '.' + parts[1], env.SHARED_PASSWORD));
     if (!valid) return url.pathname === '/' && ['GET', 'HEAD'].includes(request.method) ? loginPage(headers) : new Response('Sign in required.', { status: 401, headers });
     if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed.', { status: 405, headers });
+    if (url.pathname === '/api/update-health') {
+      try {
+        const health = await updateHealth(env);
+        return Response.json(health, { status: health.healthy ? 200 : 503, headers });
+      } catch {
+        return Response.json({ healthy: false, authorization: 'unavailable' }, { status: 503, headers });
+      }
+    }
     if (url.pathname === '/api/tx-quote') {
       const key=new Request(url.origin+'/__internal_tx_quote_v1');
       try {
