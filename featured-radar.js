@@ -5,7 +5,7 @@
   const low = bars => Math.min(...bars.map(bar => bar.low));
   const epsilon = 1e-9;
 
-  function evaluate(bars, relativeStrength) {
+  function evaluate(bars, relativeStrength, maScore) {
     if (bars.length < 21) return [];
     const recent = bars.slice(-25);
     const validBar = bar => [bar.open, bar.high, bar.low, bar.close, bar.volume].every(Number.isFinite) &&
@@ -25,16 +25,29 @@
     const result = [];
     const highDistance = 1 - close / high20;
 
-    if (bars.length >= 60) {
-      const ma60 = average(60);
-      const ma60Gap = close / ma60 - 1;
-      const recentLow5 = low(last10.slice(-5));
-      const previousLow5 = low(last10.slice(0, 5));
-      const return10 = close / bars.at(-11).close - 1;
-      if (close > ma60 && ma60Gap <= .12 + epsilon && recentLow5 > previousLow5 && return10 <= .15 + epsilon) {
+    if (bars.length >= 60 && bars.slice(-60).every(validBar)) {
+      const ma60 = average(60), ma60Gap = close / ma60 - 1;
+      const spread = Math.max(ma5, ma10, ma20) / Math.min(ma5, ma10, ma20) - 1;
+      const gap5 = close / ma5 - 1;
+      const priorVolume5 = mean(bars.slice(-6, -1), 'volume');
+      const pivots = [];
+      for (let i = bars.length - 30; i < bars.length - 2; i++) {
+        if ([-2,-1,1,2].every(d => bars[i].low < bars[i+d].low)) pivots.push(i);
+      }
+      const first = pivots.at(-2), second = pivots.at(-1);
+      const higherLow = first !== undefined && second - first >= 5 &&
+        bars[second].low > bars[first].low &&
+        bars.slice(second+1).every(bar => bar.low >= bars[second].low);
+      if (ma5 > average(5,1) && average(5,1) > average(5,2) &&
+          ma5 > ma10 && close > ma5 && close > ma10 && higherLow &&
+          spread <= .05 + epsilon && ma60Gap >= -.05 - epsilon && ma60Gap <= .03 + epsilon &&
+          priorVolume5 > 0 && today.volume >= priorVolume5 * 1.2 &&
+          Number.isFinite(maScore) && maScore >= 5 && gap5 <= .05 + epsilon) {
         result.push({type:'A', evidence:[
-          ['MA60', ma60, '元'], ['季線乖離', ma60Gap * 100, '%'], ['近 5 日最低價', recentLow5, '元'],
-          ['前 5 日最低價', previousLow5, '元'], ['近 10 日漲幅', return10 * 100, '%']
+          ['MA60', ma60, '元'], ['季線乖離', ma60Gap * 100, '%'],
+          ['前波段低點', bars[first].low, '元'], ['後波段低點', bars[second].low, '元'],
+          ['均線糾結差距', spread * 100, '%'], ['前5日量比', today.volume / priorVolume5, '倍'],
+          ['五日線乖離', gap5 * 100, '%']
         ]});
       }
     }
@@ -67,7 +80,7 @@
   const content = root.querySelector('.chipburst-info');
   const names = {A:'提前起漲型', B:'突破飆股型', C:'強勢回檔型'};
   const rules = {
-    A:'收盤價大於 MA60，且季線乖離（收盤價 ÷ MA60 − 1）不超過 12%。最近 5 日最低價高於再前 5 日最低價。近 10 個交易日漲幅（今日收盤價 ÷ 10 個交易日前收盤價 − 1）不超過 15%。最近 5 日區間包含當日。',
+    A:'MA5 連續2日上揚且大於 MA10，收盤站上 MA5、MA10；近30日最近兩個已確認波段低點（左右各2根日K）至少間隔5日，後低高於前低且未失守；MA5、MA10、MA20 最大值除以最小值減1 ≤5%；季線乖離 -5%～+3%；成交量至少為前5日均量1.2倍（不含當日）；均線分數至少5分；五日線乖離不超過5%。不強制完整多頭排列。',
     B:'MA5 ＞ MA10 ＞ MA20，且 MA5、MA20 都高於前一日。收盤突破前 10 日最高價，當日成交量 ≥ 前 20 日均量的 1.5 倍。收盤位於當日高低區間上四分之一，高低同價不納入。收盤距 MA5 ≤ 10%，同交易日區間的個股 5 日報酬高於加權指數。',
     C:'收盤價大於 MA20，且今日 MA20 大於昨日 MA20。近 20 個交易日收盤漲幅大於 20%。收盤價較含當日的近 20 日最高價回落 8%～20%（含兩端）。紅 K、綠 K 皆可，當日成交量須低於含當日的 5 日均量。'
   };
@@ -93,7 +106,7 @@
         return day > latest ? day : latest;
       }, '');
       rows = analyses.flatMap(stock => stock.t.date === date
-        ? evaluate(stock.bars, window.marketStrength.get(stock, date)).map(match => ({...match, stock}))
+        ? evaluate(stock.bars, window.marketStrength.get(stock, date), stock.score).map(match => ({...match, stock}))
         : []);
       rows.sort((a, b) => (b.stock.score ?? -1) - (a.stock.score ?? -1) || a.stock.code.localeCompare(b.stock.code));
       activeRecords = records;
