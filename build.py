@@ -9,6 +9,8 @@ if '--offline' in sys.argv:
     saved_public.mkdir(exist_ok=True)
     for source,target in [('warrant-seed.json','warrant-data.json'),('warrant-radar.js','warrant-radar.js'),('seed.json.gz','market-data.json.gz'),('valuation-seed.json','valuation-data.json'),('institutional-seed.json','institutional-data.json'),('ownership-seed.json','ownership-data.json'),('cb-chip-seed.json','cb-chip-data.json'),('regulatory-seed.json','regulatory-data.json'),('revenue-seed.json','revenue-data.json'),('convertible-seed.json','convertible-data.json'),('futchip-radar.js','futchip-radar.js'),('margin-maintenance.js','margin-maintenance.js'),('fear-greed.js','fear-greed.js'),('taiwan-sentiment-model.js','taiwan-sentiment-model.js'),('tw-fear-greed.js','tw-fear-greed.js'),('taiwan-sentiment-seed.json','taiwan-sentiment-data.json'),('fear-greed-seed.json','fear-greed-data.json'),('margin-maintenance-seed.json','margin-maintenance-data.json'),('world-radar.js','world-radar.js'),('chipburst-radar.js','chipburst-radar.js'),('broker-seed.json','broker-data.json'),('futchip-seed.json','futchip-data.json'),('featured-radar.js','featured-radar.js'),('index.html','index.html'),('app.js','app.js'),('relative-strength.js','relative-strength.js'),('revenue-radar.js','revenue-radar.js'),('convertible-radar.js','convertible-radar.js'),('sector-capital.js','sector-capital.js'),('exhibition-radar.js','exhibition-radar.js'),('higher-low-radar.js','higher-low-radar.js'),('market-overview.js','market-overview.js'),('market-overview-seed.json','market-overview-data.json'),('launch-model.js','launch-model.js'),('ownership-strength-model.js','ownership-strength-model.js'),('ownership-search.js','ownership-search.js'),('daily-chip-strength.js','daily-chip-strength.js'),('broker-daily.js','broker-daily.js'),('broker-daily-seed.json','broker-daily-data.json'),('overnight-radar.js','overnight-radar.js'),('overnight-seed.json','overnight-data.json'),('style.css','style.css'),('structure-patterns.js','structure-patterns.js'),('rule-diagrams.js','rule-diagrams.js'),('detail-chart.js','detail-chart.js'),('detail-collapse.js','detail-collapse.js'),('smc-zones.js','smc-zones.js'),('etf-radar.js','etf-radar.js'),('etf-seed.json','etf-data.json'),('prison-seed.json','prison-data.json'),('prison.js','prison.js')]:
         shutil.copy2(saved_root/source,saved_public/target)
+    for name in ['manifest.webmanifest','sw.js','pwa.js','pwa-icon.svg']:
+        shutil.copy2(saved_root/name,saved_public/name)
     (saved_public/'market-data.json').unlink(missing_ok=True)
     market_path=saved_public/'market-data.json.gz'
     market=merge_verified_history(json.loads(gzip.decompress(market_path.read_bytes())),saved_root)
@@ -28,6 +30,8 @@ if '--offline' in sys.argv:
 import market_data as m
 root=Path(__file__).resolve().parent
 m.PUBLIC.mkdir(exist_ok=True)
+for name in ['manifest.webmanifest','sw.js','pwa.js','pwa-icon.svg']:
+    shutil.copy2(root/name,m.PUBLIC/name)
 if (root/'valuation-seed.json').exists():shutil.copy2(root/'valuation-seed.json',m.PUBLIC/'valuation-data.json')
 seed=gzip.decompress((root/'seed.json.gz').read_bytes())
 site=os.environ.get('SITE_URL','').rstrip('/')
