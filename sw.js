@@ -1,4 +1,4 @@
-const CACHE='ashiu-pwa-v1';
+const CACHE='ashiu-pwa-v2';
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   for(const key of await caches.keys()) if(key.startsWith('ashiu-pwa-')&&key!==CACHE) await caches.delete(key);
