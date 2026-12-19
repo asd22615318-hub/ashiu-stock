@@ -1,6 +1,6 @@
 (()=>{
 const panel=document.getElementById('sector-heatmap');if(!panel)return;
-panel.innerHTML='<div class="ownership-disclosure"><h2>族群資金與起漲熱度</h2><button type="button" class="ghost" id="hm-toggle" aria-expanded="false" aria-controls="hm-content">展開熱度圖 ▾</button></div><div id="hm-content" hidden></div>';
+panel.innerHTML='<div class="ownership-disclosure"><h2>熱度圖</h2><button type="button" class="ghost" id="hm-toggle" aria-expanded="false" aria-controls="hm-content">展開熱度圖 ▾</button></div><div id="hm-content" hidden></div>';
 const root=panel.querySelector('#hm-content'),toggle=panel.querySelector('#hm-toggle');
 toggle.addEventListener('click',()=>{root.hidden=!root.hidden;toggle.setAttribute('aria-expanded',String(!root.hidden));toggle.textContent=root.hidden?'展開熱度圖 ▾':'收合熱度圖 ▴';if(!root.hidden)render();});
 const modes={all:'綜合熱度',early:'起漲熱度',flow:'資金流向',chip:'籌碼集中',change:'漲跌行情'};
