@@ -1,0 +1,48 @@
+(()=>{
+const root=document.getElementById('sector-heatmap');if(!root)return;
+const modes={all:'綜合熱度',early:'起漲熱度',flow:'資金流向',chip:'籌碼集中',change:'漲跌行情'};
+let tab='all',selected='',rows=[],date='';
+const avg=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+const clamp=v=>Math.max(0,Math.min(100,v));
+const finite=Number.isFinite;
+const pct=(a,p)=>a.length?100*a.filter(p).length/a.length:null;
+const score=(pairs)=>pairs.every(([v])=>finite(v))?pairs.reduce((s,[v,w])=>s+clamp(v)*w/100,0):null;
+const fmtN=(v,d=1)=>finite(v)?v.toFixed(d):'—';
+const signed=v=>finite(v)?(v>0?'+':'')+v.toFixed(2)+'%':'資料不足';
+const style=document.createElement('style');style.textContent='#sector-heatmap{padding:16px;margin:16px 0}#sector-heatmap .hm-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}#sector-heatmap button{cursor:pointer;color:white}#sector-heatmap .hm-tabs button{background:#253344;border:1px solid #64748b;border-radius:7px;padding:8px}#sector-heatmap .hm-tabs button[aria-pressed=true]{background:#806020}#sector-heatmap .hm-map{position:relative;height:clamp(520px,75vw,720px);background:#101820}#sector-heatmap .hm-tile{position:absolute;overflow:hidden;border:2px solid #101820;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px;text-align:center;font-size:clamp(10px,2vw,16px);line-height:1.2;overflow-wrap:anywhere}#sector-heatmap .hm-tile[aria-pressed=true]{outline:2px solid gold;outline-offset:-3px}#sector-heatmap .hm-members{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px}#sector-heatmap .hm-members button{background:#253344;border:1px solid #64748b;padding:8px;text-align:left}';document.head.append(style);
+function calculate(){
+ if(mode!=='live'||!records.length||!window.getHotSectorGroups)return [];
+ date=records.reduce((d,s)=>s.bars.at(-1)?.date>d?s.bars.at(-1).date:d,'');
+ const am=new Map(analyses.map(s=>[s.code,s])),market=new Map();
+ for(const s of records){const b=s.bars;if(b.at(-1)?.date!==date||b.length<2)continue;const t=b.at(-1),p=b.at(-2);if(![t.close,p.close,t.volume].every(finite)||p.close<=0||t.close<=0||t.volume<0)continue;
+ const mean=(n,o=0)=>{const a=b.slice(b.length-n-o,b.length-o);return a.length===n&&a.every(x=>finite(x.close)&&x.close>0)?avg(a.map(x=>x.close)):null};
+ const m5=mean(5),m10=mean(10),m20=mean(20),m60=mean(60),p5=mean(5,1),p20=mean(20,1);
+ const prev=b.slice(-6,-1),pv=prev.length===5&&prev.every(x=>finite(x.volume)&&x.volume>=0)?avg(prev.map(x=>x.volume)):null;
+ const priorAmount=prev.length===5&&prev.every(x=>finite(x.volume)&&finite(x.close)&&x.volume>=0&&x.close>0)?avg(prev.map(x=>x.volume*x.close)):null;
+ const a=am.get(s.code),ms=a?.score;
+ const piv=[];for(let i=Math.max(2,b.length-30);i<b.length-2;i++)if([-2,-1,1,2].every(d=>b[i].low<b[i+d].low))piv.push(i);
+ const l=piv.at(-2),h=piv.at(-1),hl=l!==undefined&&h-l>=5&&b[h].low>b[l].low&&b.slice(h+1).every(x=>x.low>=b[h].low);
+ const inst=institutional?.stocks?.[s.code],nets=inst?.date===date?[inst.foreign?.net,inst.trust?.net]:[];
+ market.set(s.code,{s,a,change:(t.close/p.close-1)*100,amount:t.close*t.volume,priorAmount,vr:pv>0?t.volume/pv:null,ms,m5,m20,above5:finite(m5)?t.close>m5:null,above20:finite(m20)?t.close>m20:null,early:b.length>=60&&finite(ms)&&window.evaluateFeaturedEarly?window.evaluateFeaturedEarly(b,ms):null,hl:b.length>=30?hl:null,spread:[m5,m10,m20].every(finite)?Math.max(m5,m10,m20)/Math.min(m5,m10,m20)-1<=.05:null,rising:finite(m5)&&finite(p5)?m5>p5:null,reclaim:finite(m20)&&finite(p20)?t.close>m20&&p.close<=p20:null,season:finite(m60)?t.close/m60>=.95&&t.close/m60<=1.03:null,broker:window.sectorBrokerRatio?.(s.code,date),inst:nets.length===2&&nets.every(finite)?nets[0]+nets[1]:null});
+ }
+ const paired=[...market.values()].filter(x=>finite(x.priorAmount)),total=paired.reduce((s,x)=>s+x.amount,0),prior=paired.reduce((s,x)=>s+x.priorAmount,0);
+ return [...window.getHotSectorGroups()].flatMap(([name,codes])=>{
+ const m=[...codes].map(c=>market.get(c)).filter(Boolean);if(m.length<3)return [];
+ const metric=(key,fn)=>{const a=m.filter(x=>x[key]!==null&&x[key]!==undefined&&(typeof x[key]==='boolean'||finite(x[key])));return a.length>=Math.ceil(m.length*.8)?fn(a):null};
+ const ratio=k=>metric(k,a=>pct(a,x=>x[k]===true));
+ const vol=metric('vr',a=>avg(a.map(x=>x.vr))),maScore=metric('ms',a=>avg(a.map(x=>x.ms))/15*100);
+ const broker=metric('broker',a=>avg(a.map(x=>x.broker))),inst=metric('inst',a=>pct(a,x=>x.inst>0));
+ const pairedM=m.filter(x=>finite(x.priorAmount)),flow=pairedM.length>=Math.ceil(m.length*.8)&&total>0&&prior>0?(pairedM.reduce((s,x)=>s+x.amount,0)/total-pairedM.reduce((s,x)=>s+x.priorAmount,0)/prior)*100:null;
+ const early=score([[ratio('early'),25],[ratio('hl'),20],[ratio('spread'),15],[ratio('rising'),15],[ratio('reclaim'),10],[metric('vr',a=>pct(a,x=>x.vr>=1&&x.vr<=2)),10],[ratio('season'),5]]);
+ const all=score([[ratio('above5'),10],[ratio('above20'),15],[maScore,15],[finite(vol)?vol*50:null,15],[finite(flow)?50+flow*50:null,15],[finite(broker)?50+broker*5:null,15],[inst,10],[pct(m,x=>x.change>0),5]]);
+ return [{name,m,amount:m.reduce((s,x)=>s+x.amount,0),all,early,flow,chip:broker,change:avg(m.map(x=>x.change)),earlyCount:m.filter(x=>x.early===true).length}];
+ });
+}
+function color(v){if(!finite(v))return '#454b55';const z=tab==='all'||tab==='early'?(v-50)/50:tab==='change'?v/4:tab==='flow'?v/.5:v/10;return z>0?'hsl(0 62% '+(30+15*Math.min(1,z))+'%)':z<0?'hsl(145 65% '+(24+13*Math.min(1,-z))+'%)':'#555b65'}
+function layout(items,x,y,w,h,out){if(!items.length)return;if(items.length===1){out.push({r:items[0],x,y,w,h});return;}const sum=items.reduce((s,r)=>s+r.weight,0);let n=1,a=items[0].weight;while(n<items.length-1&&a+items[n].weight/2<sum/2){a+=items[n++].weight;}const p=a/sum;if(w>=h){layout(items.slice(0,n),x,y,w*p,h,out);layout(items.slice(n),x+w*p,y,w*(1-p),h,out);}else{layout(items.slice(0,n),x,y,w,h*p,out);layout(items.slice(n),x,y+h*p,w,h*(1-p),out);}}
+function render(recalc=true){if(recalc)rows=calculate();const total=rows.reduce((s,r)=>s+r.amount,0),tiles=[];layout(rows.map(r=>({...r,weight:Math.max(r.amount,total*.004,1)})).sort((a,b)=>b.weight-a.weight),0,0,100,100,tiles);const r=rows.find(x=>x.name===selected);
+root.innerHTML='<h2>族群資金與起漲熱度</h2><p>行情日期 '+esc(date||'—')+' · 紅偏多／綠偏空／灰缺資料或中性</p><div class="hm-tabs">'+Object.entries(modes).map(([k,v])=>'<button data-hm-mode="'+k+'" aria-pressed="'+(k===tab)+'">'+v+'</button>').join('')+'</div>'+(tiles.length?'<div class="hm-map">'+tiles.map(({r,x,y,w,h})=>'<button class="hm-tile" data-hm-group="'+esc(r.name)+'" aria-pressed="'+(selected===r.name)+'" style="left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%;background:'+color(r[tab])+'" title="'+esc(r.name)+' '+fmtN(r[tab])+'"><b>'+esc(r.name)+'</b><span>'+(tab==='all'||tab==='early'?fmtN(r[tab],0)+' 分':signed(r[tab]))+'</span></button>').join('')+'</div>':'<p>等待官方盤後行情。</p>')+'<p class="ownership-note">面積依收盤價×成交量估算成交金額（小方塊設最低面積）；族群可能重疊。資金流向為成交金額占比相對前5日變化（百分點），非實際淨流入。籌碼採前15大分點集中度平均；綜合另含外資及陸資、投信買超比例。各項至少80%成員有效，缺項不補零；分數權重及量價轉換為未回測初版。</p>'+(r?'<h3>'+esc(r.name)+' · '+r.m.length+' 檔 · 提前起漲 '+r.earlyCount+' 檔</h3><div class="hm-members">'+[...r.m].sort((a,b)=>(b.ms??-1)-(a.ms??-1)).map(x=>'<button data-hm-stock="'+esc(x.s.code)+'">'+esc(x.s.name)+' '+esc(x.s.code)+'<br>'+signed(x.change)+' · 均線 '+fmtN(x.ms,0)+'/15'+(x.early?' · 提前起漲':'')+'</button>').join('')+'</div>':'');
+}
+root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.hmMode){tab=b.dataset.hmMode;render(false)}else if(b.dataset.hmGroup){selected=b.dataset.hmGroup;render(false)}else if(b.dataset.hmStock){const a=analyses.find(s=>s.code===b.dataset.hmStock);if(a)openStockDetail(a,b);}});
+for(const e of ['stock-data-ready','broker-data-ready','cb-chip-data-ready'])window.addEventListener(e,()=>render());render();
+})();

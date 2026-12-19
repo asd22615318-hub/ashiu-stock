@@ -11,6 +11,7 @@
   if(!row||row.date!==date||row.unit!=='lots'||row.top_n!==15||![row.buy_lots,row.sell_lots,row.net_lots,row.volume_lots].every(Number.isFinite)||row.buy_lots<0||row.sell_lots<0||row.volume_lots<=0||Math.abs(row.buy_lots-row.sell_lots-row.net_lots)>.01)return null;
   return {...row,ratio:row.net_lots/row.volume_lots*100};
  }
+ window.sectorBrokerRatio=(code,date)=>validated(snapshot?.sessions?.find(s=>s.date===date)?.stocks?.[code],date)?.ratio ?? null;
  function missing(session,code){
   const issue=session?.errors?.[code]||'';
   if(!session)return '此交易日尚未收錄';

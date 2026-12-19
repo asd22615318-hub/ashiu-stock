@@ -74,6 +74,7 @@
     }
     return result;
   }
+  window.evaluateFeaturedEarly = (bars,score) => evaluate(bars,null,score).some(r=>r.type==='A');
   const root = document.getElementById('featured-radar');
   if (!root) return;
   const shell = root.querySelector('details');
