@@ -11,6 +11,10 @@ on:
       - convertible_data.py
       - cb_daily.py
       - institutional_data.py
+      - revenue_data.py
+      - revenue-radar.js
+      - test-revenue-v2.cjs
+      - test_revenue_data.py
       - taiwan_sentiment_data.py
       - broker_data.py
       - ownership_data.py
@@ -36,6 +40,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify revenue radar 2.0
+        run: |
+          node test-revenue-v2.cjs
+          python -m unittest test_revenue_data.py
       - name: Refresh quotes before auxiliary reports
         run: python refresh_quotes.py
       - name: Publish latest quotes immediately
@@ -74,3 +82,4 @@ jobs:
         run: python prison_data.py
       - name: Publish disposal snapshot with retries
         run: python publish_snapshots.py prison-seed.json
+
