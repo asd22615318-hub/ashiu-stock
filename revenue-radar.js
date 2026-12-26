@@ -247,7 +247,7 @@
         return '<details open style="grid-column:1/-1;min-width:0;border:1px solid #746346;border-radius:10px;padding:12px;margin-top:10px"><summary style="color:'+color+';font-size:17px;font-weight:800;cursor:pointer">'+label+' · '+selected.length+' 檔<span style="font-size:13px;margin-left:10px;color:#dce5ef">展開／收合</span></summary><div class="revenue-members" style="margin-top:12px">'+content+'</div></details>';
       }).join('');
   }
-  let rvFilter='gap',rvOrder='confluence',rvLimit='30',rvSectorFilter='all',rvConfirmation='all';
+  let rvFilter='gap',rvOrder='confluence',rvLimit='30',rvSectorFilter='all',rvConfirmation='all',rvZone='v2';
   const rvNumber = n => rvFinite(n)?n.toLocaleString('zh-TW',{maximumFractionDigits:0}):'待補';
   const rvScoreText = v => v.available ? v.earned.toFixed(1)+'／100（已評 '+v.available+' 分）':'待補';
   const rvGapLabel = g => !rvFinite(g)?'年線待補':g< -15?'年線下方逾15%':g<0?'年線下方0–15%':g<=15?'年線上方0–15%':g<=30?'年線上方15–30%':g<=50?'年線上方30–50%':'年線上方逾50%';
@@ -312,6 +312,12 @@
     const sortValue=s=>rvOrder==='confluence'?({four:5,partial:4,pending:3,watch:2,extended:1,none:0}[s.confluence.level]*10+s.confluence.confirmed):rvOrder==='yoy'?s.revenue.yoy:rvOrder==='gap'?(rvFinite(s.metrics.gap240)?-Math.abs(s.metrics.gap240):-Infinity):s.rating.earned;
     matches.sort((a,b)=>sortValue(b)-sortValue(a)||b.rating.earned-a.rating.earned||b.rating.available-a.rating.available||a.code.localeCompare(b.code));
     return `<style>
+      #revenue .rv-zone-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0;min-width:0}
+      #revenue .rv-zone-nav button{min-width:0;white-space:normal;line-height:1.4;padding:12px 6px;font:inherit;font-weight:800;color:#cbd7e6;border:1px solid #536779;background:#1b293c;border-radius:9px;cursor:pointer}
+      #revenue .rv-zone-nav button[aria-pressed=true]{color:#ffe298;background:#39412c;border-color:#e5bc60;box-shadow:inset 0 -3px #e5bc60}
+      #revenue .rv-zone[hidden]{display:none!important}
+      #revenue .rv-zone{min-width:0;max-width:100%}
+      #revenue .rv-zone-directory-title{font-size:18px;color:#ffe298;margin:0}
       #revenue .rv2-panel{margin:12px 0;padding:12px;border:1px solid #40556b;border-radius:10px;min-width:0}
       #revenue .rv2-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(144px,1fr));gap:8px;margin:10px 0}
       #revenue .rv2-controls label{display:grid;gap:4px;min-width:0}
@@ -359,7 +365,7 @@
       #revenue .rv2-confirm .rv2-title small{margin:0}
       @media(max-width:600px){#revenue .rv2-controls{grid-template-columns:1fr 1fr}#revenue .rv2-grid{grid-template-columns:1fr}}
       </style><section class="rv2-panel"><h2>營收成長雷達 2.0</h2><details><summary>營收股價落差・共振觀察條件</summary><p>預設：營收轉正、加速或穩定成長，年線乖離±15%，且行情為最新交易日。四項共振：均線≥10/15、當日族群綜合熱度≥65、法人近5日淨流向為正、400張大戶週增為正（最近集保14日內、前後週相距4～10日）。缺資料標待補；月線乖離超過10%另列偏高提醒。熱度沿用熱度圖當日綜合值，多族群取最高並標名，並非新增評分。</p></details><p>分數為已證實得分，缺項不補零、不重新換算；已評權重不同的股票不宜直接比較。族群分數採全市場有效族群中位數（多族群取最高）。排序預設依共振分級，非買進訊號或實證勝率。</p>
-      <div class="rv2-legend" aria-label="顏色說明"><b class="rv2-tone-positive">紅：正成長／正流向／高熱度</b><b class="rv2-tone-negative">綠：負值</b><b class="rv2-tone-gold">金：分數／中熱度</b><b class="rv2-tone-cool">藍：位置／低熱度</b><b class="rv2-tone-warning">橘：乖離偏高</b><b class="rv2-tone-missing">灰：待補</b></div><div class="rv2-controls"><label>策略<select id="rv2-filter"><option value="all">全部</option><option value="turn">近1–3月轉正</option><option value="accel">加速成長</option><option value="stable">穩定成長</option><option value="gap">營收股價落差</option><option value="high">營收新高</option></select></label><label>排序<select id="rv2-order"><option value="confluence">共振優先</option><option value="score">已證實分數</option><option value="yoy">最新年增率</option><option value="gap">接近年線</option></select></label><label>族群<select id="rv2-sector"><option value="all">全部族群</option>${sectors.map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')}</select></label><label>共振<select id="rv2-confirmation"><option value="all">不限</option><option value="four">四項共振</option><option value="partial">部分共振</option><option value="pending">資料待補</option><option value="watch">一般觀察</option><option value="extended">月線乖離偏高</option></select></label><label>顯示<select id="rv2-limit"><option value="30">前30檔</option><option value="100">前100檔</option><option value="all">全部</option></select></label></div><p>${matches.length} 檔符合 · 點股名看營收、股價與分數明細</p><div class="rv2-grid">${matches.slice(0,rvLimit==='all'?matches.length:Number(rvLimit)).map(rvCard).join('')||'<p>目前無符合名單，或最新行情／年線歷史尚未載入。可切換「全部」查看營收資料。</p>'}</div></section><dialog id="rv2-dialog" aria-label="個股營收與股價"><button type="button" id="rv2-close">× 返回</button><div id="rv2-detail-body"></div></dialog>`;
+      <div class="rv2-legend" aria-label="顏色說明"><b class="rv2-tone-positive">紅：正成長／正流向／高熱度</b><b class="rv2-tone-negative">綠：負值</b><b class="rv2-tone-gold">金：分數／中熱度</b><b class="rv2-tone-cool">藍：位置／低熱度</b><b class="rv2-tone-warning">橘：乖離偏高</b><b class="rv2-tone-missing">灰：待補</b></div><div class="rv2-controls"><label>策略<select id="rv2-filter"><option value="all">全部</option><option value="turn">近1–3月轉正</option><option value="accel">加速成長</option><option value="stable">穩定成長</option><option value="gap">營收股價落差</option><option value="high">營收新高</option></select></label><label>排序<select id="rv2-order"><option value="confluence">共振優先</option><option value="score">已證實分數</option><option value="yoy">最新年增率</option><option value="gap">接近年線</option></select></label><label>族群<select id="rv2-sector"><option value="all">全部族群</option>${sectors.map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')}</select></label><label>共振<select id="rv2-confirmation"><option value="all">不限</option><option value="four">四項共振</option><option value="partial">部分共振</option><option value="pending">資料待補</option><option value="watch">一般觀察</option><option value="extended">月線乖離偏高</option></select></label><label>顯示<select id="rv2-limit"><option value="30">前30檔</option><option value="100">前100檔</option><option value="all">全部</option></select></label></div><p>${matches.length} 檔符合 · 點股名看營收、股價與分數明細</p><div class="rv2-grid">${matches.slice(0,rvLimit==='all'?matches.length:Number(rvLimit)).map(rvCard).join('')||'<p>目前無符合名單，或最新行情／年線歷史尚未載入。可切換「全部」查看營收資料。</p>'}</div></section>`;
   }
   window.renderRevenue = function renderRevenueRadar() {
     const root = $('revenue');
@@ -411,18 +417,23 @@
     const rvVisible=allRows.filter(s=>(market==='all'||s.revenue.market===market)&&(!term||`${s.code} ${s.name} ${s.revenue.name}`.toLowerCase().includes(term)||sectors.some(g=>g.name.toLowerCase().includes(term)&&g.members.some(x=>x.code===s.code))));
     root.innerHTML = `<div class="sector-heading"><h1>營收成長雷達</h1><p>最新官方月報 ${esc(report?.month || '載入中')} · 沿用族群輪動雷達的細分族群 · 按成員營收年增中位數排序</p></div>
       <div class="revenue-note">${report ? `涵蓋 ${Object.keys(report.stocks).length} 檔上市、上櫃公司；比較同一資料月份。族群中位數採同月已公布成員，至少5家才參與排名，同一族群內的個股代號只計一次；同股可屬於不同主題。金額歷史已成功補齊 ${report.history_completed?.length||0} 份市場月報，未補齊者維持待補。` : esc(error || '正在讀取官方月營收…')}</div>
-      <div class="revenue-toolbar"><button type="button" id="revenue-positive" class="${positiveOnly ? 'active' : ''}">${positiveOnly ? '族群成員：只看年增為正' : '族群成員：顯示全部已公布'}</button><label>市場 <select id="revenue-market"><option value="all">上市＋上櫃</option><option value="上市">上市</option><option value="上櫃">上櫃</option></select></label><form id="revenue-search-form" class="revenue-search-form"><label for="revenue-search">搜尋</label><input id="revenue-search" type="search" placeholder="族群、股號或名稱" value="${esc(query)}"><button type="submit" id="revenue-search-confirm">確認</button></form></div>
+      <div class="revenue-toolbar"><label>市場 <select id="revenue-market"><option value="all">上市＋上櫃</option><option value="上市">上市</option><option value="上櫃">上櫃</option></select></label><form id="revenue-search-form" class="revenue-search-form"><label for="revenue-search">搜尋</label><input id="revenue-search" type="search" placeholder="族群、股號或名稱" value="${esc(query)}"><button type="submit" id="revenue-search-confirm">確認</button></form></div>
+      <div class="rv-zone-nav" role="group" aria-label="營收策略區域">
+        <button type="button" id="rv-zone-v2-btn" aria-controls="rv-zone-v2" aria-pressed="${rvZone==='v2'}">營收成長雷達 2.0</button>
+        <button type="button" id="rv-zone-old-btn" aria-controls="rv-zone-old" aria-pressed="${rvZone==='old'}">原有營收策略</button>
+      </div>
+      <section id="rv-zone-v2" class="rv-zone" aria-labelledby="rv-zone-v2-btn" ${rvZone==='v2'?'':'hidden'}>
       ${rvPanel(rvVisible,sectors)}
       ${report ? `<details class="revenue-leaders" ${leadersOpen ? 'open' : ''}><summary>營收成長前五名族群 <small>依年增中位數排序（至少5家）</small></summary><div class="revenue-leader-grid">${ranked.map((sector, rank) => `<div><small>第 ${rank + 1} 名</small><button type="button" class="rv2-sector-jump" data-sector="${esc(sector.name)}"><strong>${esc(sector.name)} ↗</strong></button><span>年增中位數 ${rvValue(sector.median)}</span><span>同樣本中位數月變化 ${rvValue(sector.delta,'signed',sector.delta===null?'待補':(sector.delta>0?'+':'')+sector.delta.toFixed(1)+' pp')}</span><span>${sector.coverage} 家公布 · ${sector.positiveShare.toFixed(0)}% 年增為正 · 近1–3月轉正 ${sector.turns} 家</span></div>`).join('')}</div></details>` : ''}
-      <details class="rv2-panel"><summary>原有營收策略（展開／收合）</summary>
+      </section>
+      <section id="rv-zone-old" class="rv-zone" aria-labelledby="rv-zone-old-btn" ${rvZone==='old'?'':'hidden'}>
+      <div class="rv2-panel"><h2>原有營收策略</h2>
       ${revenueCyclePanel('營收加速領先股',revenueLeaders,'最新月年增＞前月＞前兩月、最新月年增＞0且月增＞0，另須年增≥20%或月增≥10%。',sectorStrength)}
       ${revenueCyclePanel('族群轉強觀察股',revenueEarly,'最新月年增較前月改善且≥−10%、月增＞0；所屬族群近5日漲幅＞0且排名前20%，並至少有2檔其他成員在同一營收月年增＞0、年增改善且月增＞0。已列入營收加速領先股者不重複列入。族群行情至少3檔具完整起訖價格。',sectorStrength)}
       <details class="revenue-turns" open><summary style="color:#ffe298;font-size:20px;font-weight:800;line-height:1.5">營收轉強・年線附近 <small>${turns.length} 檔</small></summary><div class="revenue-members">${turns.length?revenueGroupedCards(turns,s=>'<article style="border:1px solid #746346;border-radius:10px;padding:12px;min-width:0;overflow-wrap:anywhere"><button type="button" class="revenue-stock-open" data-code="'+esc(s.code)+'" style="background:none;border:0;color:#ffe298;font-weight:700">'+esc(s.code)+' '+esc(s.name)+' ↗</button><p style="color:#dce5ef">營收月份 '+esc(s.revenue.month)+' · <strong style="color:#ffe298">'+esc(s.result.route)+'</strong>'+' · <strong style="color:#8ed8ff;font-weight:800">前月 '+percent(s.revenue.previous_yoy)+'</strong> → <strong style="color:#8ed8ff;font-weight:800">'+percent(s.revenue.yoy)+'</strong><br>收盤 '+fmt(s.quote.t.close)+' · MA240 '+fmt(s.result.annual)+' · <strong style="color:#ffb36e;font-weight:800">年線乖離 '+percent(s.result.gap*100)+'</strong><br>均線 '+(s.quote.score??'待補')+'／15 · 行情 '+esc(s.quote.t.date)+'</p></article>',sectorStrength):'<p>目前沒有資料齊全且符合的個股；缺少前月營收或240日線不列入。</p>'}</div></details>
       <details class="revenue-turns" open><summary style="color:#ffe298;font-size:20px;font-weight:800;line-height:1.5">今年轉正後持續正成長 <small>${sustained.length} 檔</small></summary><div class="revenue-members">${sustained.length?revenueGroupedCards(sustained,s=>'<article style="border:1px solid #746346;border-radius:10px;padding:12px;min-width:0;overflow-wrap:anywhere"><button type="button" class="revenue-stock-open" data-code="'+esc(s.code)+'" style="background:none;border:0;color:#ffe298;font-weight:700">'+esc(s.code)+' '+esc(s.name)+' ↗</button><p style="color:#dce5ef"><strong style="color:#8ed8ff">'+esc(s.result.turned)+' 轉正 · 連續 '+s.result.streak+' 個月年增為正</strong><br>最新營收 '+esc(s.revenue.month)+' · <strong style="color:#8ed8ff">'+percent(s.revenue.yoy)+'</strong><br>收盤 '+fmt(s.quote.t.close)+' · MA240 '+fmt(s.result.annual)+' · <strong style="color:#ffb36e">年線乖離 '+percent(s.result.gap*100)+'</strong><br>均線 '+(s.quote.score??'待補')+'／15 · 行情 '+esc(s.quote.t.date)+'</p></article>',sectorStrength):'<p>目前沒有資料齊全且符合的個股；須今年曾由負轉正、連續至少2個月直到最新月年增率皆＞0、年線±10%、成交量≥500張。缺月不跨月補算。</p>'}</div></details>
-      </details>
-
-
-      <dialog id="revenue-search-dialog" class="revenue-search-dialog" aria-labelledby="revenue-search-title"><div class="revenue-search-dialog-head"><div><h2 id="revenue-search-title">個股營收資訊</h2><p>官方月報 ${esc(report?.month || '—')} · ${matchingStocks.length} 筆結果</p></div><button type="button" id="revenue-search-close" aria-label="關閉營收資訊">× 返回</button></div><div class="revenue-members">${matchingStocks.length ? matchingStocks.map(s=>`<div>${searchCard(s)}<button type="button" class="revenue-v2-open" data-code="${esc(s.code)}">營收股價圖與評分</button></div>`).join('') : `<p>${report ? `目前官方月報沒有符合「${esc(query)}」的營收資料。` : '正在讀取官方月營收…'}</p>`}</div></dialog>
+      </div>
+      <div class="revenue-toolbar"><h2 class="rv-zone-directory-title">族群個股明細</h2><button type="button" id="revenue-positive" class="${positiveOnly ? 'active' : ''}">${positiveOnly ? '族群成員：只看年增為正' : '族群成員：顯示全部已公布'}</button></div>
       ${visible.map((sector, index) => {
         const stocks = sector.members.filter(stock => !positiveOnly || stock.revenue.yoy > 0)
           .filter(stock => !term || sector.name.toLowerCase().includes(term) || `${stock.name} ${stock.code}`.toLowerCase().includes(term))
@@ -430,7 +441,20 @@
         return `<details class="sector-theme revenue-theme" ${index < 2 || term ? 'open' : ''}><summary>${esc(sector.name)} <small>${sector.median == null ? '尚無營收' : `年增中位數 ${percent(sector.median)}${sector.coverage<5?'（不排名）':''} · 同樣本月變化 ${sector.delta===null?'待補':sector.delta.toFixed(1)+' pp'} · 正成長 ${sector.positiveShare.toFixed(0)}% · 轉正 ${sector.turns} 家 · ${sector.coverage}/${sector.total} 家公布`}</small></summary>
           <div class="revenue-members">${stocks.length ? stocks.map(s=>`<div>${stockCard(s)}<button type="button" class="revenue-v2-open" data-code="${esc(s.code)}">營收股價圖與評分</button></div>`).join('') : '<p>此條件下沒有已公布的成員。</p>'}</div></details>`;
       }).join('')}
+      </section>
+      <dialog id="rv2-dialog" aria-label="個股營收與股價"><button type="button" id="rv2-close">× 返回</button><div id="rv2-detail-body"></div></dialog>
+      <dialog id="revenue-search-dialog" class="revenue-search-dialog" aria-labelledby="revenue-search-title"><div class="revenue-search-dialog-head"><div><h2 id="revenue-search-title">個股營收資訊</h2><p>官方月報 ${esc(report?.month || '—')} · ${matchingStocks.length} 筆結果</p></div><button type="button" id="revenue-search-close" aria-label="關閉營收資訊">× 返回</button></div><div class="revenue-members">${matchingStocks.length ? matchingStocks.map(s=>`<div>${searchCard(s)}<button type="button" class="revenue-v2-open" data-code="${esc(s.code)}">營收股價圖與評分</button></div>`).join('') : `<p>${report ? `目前官方月報沒有符合「${esc(query)}」的營收資料。` : '正在讀取官方月營收…'}</p>`}</div></dialog>
       <p class="revenue-source">資料來源：<a href="https://data.gov.tw/dataset/18420" target="_blank" rel="noopener">上市月營收</a>、<a href="https://data.gov.tw/dataset/56510" target="_blank" rel="noopener">上櫃月營收</a>。月報更新時間可能晚於個別公司的公告，未公布或缺漏不當作零。<a href="https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_114_12_0.html" target="_blank" rel="noopener">歷史月報</a>由更新程式分批補齊；金額為新台幣千元。</p>`;
+    function switchRevenueZone(zone){
+      rvZone=zone;
+      for(const name of ['v2','old']){
+        const active=name===zone;
+        root.querySelector('#rv-zone-'+name).hidden=!active;
+        root.querySelector('#rv-zone-'+name+'-btn').setAttribute('aria-pressed',String(active));
+      }
+    }
+    root.querySelector('#rv-zone-v2-btn').onclick=()=>switchRevenueZone('v2');
+    root.querySelector('#rv-zone-old-btn').onclick=()=>switchRevenueZone('old');
     for(const [id,value,set] of [['rv2-filter',rvFilter,v=>{rvFilter=v;rvConfirmation='all';}],['rv2-order',rvOrder,v=>rvOrder=v],['rv2-sector',rvSectorFilter,v=>rvSectorFilter=v],['rv2-limit',rvLimit,v=>rvLimit=v],['rv2-confirmation',rvConfirmation,v=>rvConfirmation=v]]){
       const el=root.querySelector('#'+id);el.value=value;el.onchange=e=>{set(e.target.value);renderRevenue();};
     }

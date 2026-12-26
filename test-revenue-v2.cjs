@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const report=JSON.parse(fs.readFileSync('revenue-seed.json','utf8'));
-const nodes=new Map(),root={hidden:false,innerHTML:'',querySelector(s){if(!nodes.has(s))nodes.set(s,{value:'',addEventListener(){},showModal(){this.open=true},close(){this.open=false}});return nodes.get(s)},querySelectorAll(){return []}};
+const nodes=new Map(),root={hidden:false,innerHTML:'',querySelector(s){if(!nodes.has(s))nodes.set(s,{value:'',addEventListener(){},setAttribute(key,value){this[key]=value},showModal(){this.open=true},close(){this.open=false}});return nodes.get(s)},querySelectorAll(){return []}};
 const groups=JSON.parse(fs.readFileSync('app.js','utf8').match(/const STOCK_GROUPS=(.*?);/)[1]);
 const ctx={STOCK_GROUPS:groups,records:[],analyses:[],mode:'live',renderSectors(){},$:()=>root,esc:s=>String(s),fmt:n=>String(n),fetch:async()=>({ok:true,json:async()=>report}),Date,console};
 ctx.window=ctx;vm.createContext(ctx);
@@ -76,6 +76,18 @@ setImmediate(()=>{
   assert.deepEqual(actual,Array.from(expected));
   assert.ok(root.innerHTML.includes('營收成長雷達 2.0'));assert.ok(root.innerHTML.includes('年增中位數'));assert.ok(/<b class="rv2-value rv2-tone-positive">[+]/.test(root.innerHTML));
   assert.ok(root.innerHTML.includes('共振觀察條件'));assert.equal(nodes.get('#rv2-filter').value,'gap');assert.equal(nodes.get('#rv2-order').value,'confluence');assert.ok(!root.innerHTML.includes('NaN'));
+  assert.match(root.innerHTML,/id="rv-zone-v2"[^>]*aria-labelledby="rv-zone-v2-btn"\s*>/);
+  assert.match(root.innerHTML,/id="rv-zone-old"[^>]* hidden>/);
+  const beforeSwitch=root.innerHTML;
+  nodes.get('#rv-zone-old-btn').onclick();
+  assert.equal(nodes.get('#rv-zone-v2').hidden,true);
+  assert.equal(nodes.get('#rv-zone-old').hidden,false);
+  assert.equal(root.innerHTML,beforeSwitch,'switching must not reconstruct existing content');
+  ctx.renderRevenue();
+  assert.match(root.innerHTML,/id="rv-zone-old"[^>]*aria-labelledby="rv-zone-old-btn"\s*>/);
+  nodes.get('#rv-zone-v2-btn').onclick();
+  assert.equal(nodes.get('#rv-zone-old').hidden,true);
+  assert.equal(nodes.get('#rv-zone-v2').hidden,false);
   const outside=Object.keys(report.stocks).find(code=>![...ctx.getHotSectorGroups().values()].some(set=>set.has(code)));
   assert.ok(outside);root.querySelector('#revenue-search').value=outside;nodes.get('#revenue-search-form').onsubmit({preventDefault(){}});
   assert.ok(root.innerHTML.includes('data-code="'+outside+'"'));
