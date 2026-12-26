@@ -6,7 +6,17 @@ const ctx={STOCK_GROUPS:groups,records:[],analyses:[],mode:'live',renderSectors(
 ctx.window=ctx;vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('sector-capital.js','utf8'),ctx);
 vm.runInContext(fs.readFileSync('revenue-radar.js','utf8'),ctx);
-const {rvMetrics,rvSector,rvScore,rvThreshold,rvChartRows,rvConfluence}=ctx.revenueRadarModel;
+const {rvMetrics,rvSector,rvScore,rvThreshold,rvChartRows,rvConfluence,rvColorTone}=ctx.revenueRadarModel;
+assert.equal(rvColorTone('signed',12),'positive');
+assert.equal(rvColorTone('signed',-1),'negative');
+assert.equal(rvColorTone('signed',0),'neutral');
+assert.equal(rvColorTone('signed',null),'missing');
+assert.equal(rvColorTone('heat',65),'positive');
+assert.equal(rvColorTone('heat',45),'gold');
+assert.equal(rvColorTone('heat',44.99),'cool');
+assert.equal(rvColorTone('monthGap',10),'cool');
+assert.equal(rvColorTone('monthGap',10.01),'warning');
+assert.equal(rvColorTone('yearGap',-15.01),'warning');
 // Synthetic fixtures only to exercise known boundaries; never published as market data.
 const r={month:'2026-01',yoy:25,ytd_yoy:25,yoy_history:{'2025-11':-5,'2025-12':10,'2025-10':-8},amount_history:{'2026-01':1250,'2025-12':1100,'2025-11':950,'2025-01':1000,'2024-12':1000,'2024-11':1000,'2025-02':1000}};
 const bars=Array.from({length:240},(_,i)=>({date:new Date(Date.UTC(2025,4,1+i)).toISOString().slice(0,10),close:100}));
@@ -64,7 +74,7 @@ setImmediate(()=>{
   const expected=[...ctx.getHotSectorGroups().keys()].sort();
   const actual=[...root.innerHTML.matchAll(/class="sector-theme revenue-theme"[^>]*><summary>(.*?) <small>/g)].map(x=>x[1]).sort();
   assert.deepEqual(actual,Array.from(expected));
-  assert.ok(root.innerHTML.includes('營收成長雷達 2.0'));assert.ok(root.innerHTML.includes('年增中位數'));
+  assert.ok(root.innerHTML.includes('營收成長雷達 2.0'));assert.ok(root.innerHTML.includes('年增中位數'));assert.ok(/<b class="rv2-value rv2-tone-positive">[+]/.test(root.innerHTML));
   assert.ok(root.innerHTML.includes('共振觀察條件'));assert.equal(nodes.get('#rv2-filter').value,'gap');assert.equal(nodes.get('#rv2-order').value,'confluence');assert.ok(!root.innerHTML.includes('NaN'));
   const outside=Object.keys(report.stocks).find(code=>![...ctx.getHotSectorGroups().values()].some(set=>set.has(code)));
   assert.ok(outside);root.querySelector('#revenue-search').value=outside;nodes.get('#revenue-search-form').onsubmit({preventDefault(){}});
