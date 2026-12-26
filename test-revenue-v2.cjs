@@ -6,7 +6,7 @@ const ctx={STOCK_GROUPS:groups,records:[],analyses:[],mode:'live',renderSectors(
 ctx.window=ctx;vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('sector-capital.js','utf8'),ctx);
 vm.runInContext(fs.readFileSync('revenue-radar.js','utf8'),ctx);
-const {rvMetrics,rvSector,rvScore,rvThreshold,rvChartRows,rvConfluence,rvColorTone}=ctx.revenueRadarModel;
+const {rvMetrics,rvSector,rvScore,rvThreshold,rvChartRows,rvConfluence,rvColorTone,revenueCycleCard,rvOldTurnCard}=ctx.revenueRadarModel;
 assert.equal(rvColorTone('signed',12),'positive');
 assert.equal(rvColorTone('signed',-1),'negative');
 assert.equal(rvColorTone('signed',0),'neutral');
@@ -17,6 +17,14 @@ assert.equal(rvColorTone('heat',44.99),'cool');
 assert.equal(rvColorTone('monthGap',10),'cool');
 assert.equal(rvColorTone('monthGap',10.01),'warning');
 assert.equal(rvColorTone('yearGap',-15.01),'warning');
+// Test actual legacy display markup for the two old card families (synthetic data only).
+const oldBar={date:'2026-12-25',close:105,volume:1000};
+const oldStock={code:'TEST',name:'測試',revenue:{month:'2026-11',yoy:25,mom:-2,previous_yoy:-10},quote:{score:12,t:oldBar,bars:[oldBar]},result:{previous:-10,earlier:-20,route:'由負轉正',annual:100,gap:.05,turned:'2026-10',streak:2}};
+const cycleCard=revenueCycleCard(oldStock);
+assert.match(cycleCard,/rv2-tone-positive">\+25.0%/);assert.match(cycleCard,/rv2-tone-negative">-2.0%/);assert.match(cycleCard,/rv2-tone-gold">12\/15/);
+const turnCard=rvOldTurnCard(oldStock);
+assert.match(turnCard,/rv2-tone-negative">-10.0%/);assert.match(turnCard,/rv2-tone-cool">\+5.0%/);
+assert.match(rvOldTurnCard(oldStock,true),/連續 2 個月年增為正/);
 // Synthetic fixtures only to exercise known boundaries; never published as market data.
 const r={month:'2026-01',yoy:25,ytd_yoy:25,yoy_history:{'2025-11':-5,'2025-12':10,'2025-10':-8},amount_history:{'2026-01':1250,'2025-12':1100,'2025-11':950,'2025-01':1000,'2024-12':1000,'2024-11':1000,'2025-02':1000}};
 const bars=Array.from({length:240},(_,i)=>({date:new Date(Date.UTC(2025,4,1+i)).toISOString().slice(0,10),close:100}));
@@ -88,6 +96,11 @@ setImmediate(()=>{
   nodes.get('#rv-zone-v2-btn').onclick();
   assert.equal(nodes.get('#rv-zone-old').hidden,true);
   assert.equal(nodes.get('#rv-zone-v2').hidden,false);
+  const legacyContent=()=>root.innerHTML.split('<section id="rv-zone-old"')[1].split('</section>')[0];
+  assert.match(legacyContent(),/年增<\/small><b class="rv2-value rv2-tone-positive"/);
+  assert.match(legacyContent(),/均線分數<\/small><b class="rv2-value rv2-tone-missing"/);
+  nodes.get('#revenue-positive').onclick();
+  assert.match(legacyContent(),/年增<\/small><b class="rv2-value rv2-tone-negative"/);
   const outside=Object.keys(report.stocks).find(code=>![...ctx.getHotSectorGroups().values()].some(set=>set.has(code)));
   assert.ok(outside);root.querySelector('#revenue-search').value=outside;nodes.get('#revenue-search-form').onsubmit({preventDefault(){}});
   assert.ok(root.innerHTML.includes('data-code="'+outside+'"'));
