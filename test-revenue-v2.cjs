@@ -6,7 +6,7 @@ const ctx={STOCK_GROUPS:groups,records:[],analyses:[],mode:'live',renderSectors(
 ctx.window=ctx;vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('sector-capital.js','utf8'),ctx);
 vm.runInContext(fs.readFileSync('revenue-radar.js','utf8'),ctx);
-const {rvMetrics,rvSector,rvScore,rvThreshold,rvChartRows}=ctx.revenueRadarModel;
+const {rvMetrics,rvSector,rvScore,rvThreshold,rvChartRows,rvConfluence}=ctx.revenueRadarModel;
 // Synthetic fixtures only to exercise known boundaries; never published as market data.
 const r={month:'2026-01',yoy:25,ytd_yoy:25,yoy_history:{'2025-11':-5,'2025-12':10,'2025-10':-8},amount_history:{'2026-01':1250,'2025-12':1100,'2025-11':950,'2025-01':1000,'2024-12':1000,'2024-11':1000,'2025-02':1000}};
 const bars=Array.from({length:240},(_,i)=>({date:new Date(Date.UTC(2025,4,1+i)).toISOString().slice(0,10),close:100}));
@@ -33,14 +33,39 @@ assert.equal(rvScore(r,null,rvMetrics(r,null),null,{}).parts.find(p=>p.name==='�
 const threshold=rvThreshold(m,20);assert.equal(threshold.base,1000);assert.equal(threshold.goal,1200);assert.equal(threshold.combined,1200);
 assert.equal(rvThreshold({lastYear:null,mean:200},20).combined,null);
 assert.equal(rvThreshold({lastYear:0,mean:200},20).base,null);
+// The checklist uses the exact latest trading date and does not inflate missing data.
+const date=q.bars.at(-1).date,heat={date,all:65,early:50},chip={flow:0.1,holders:0.01,holderDate:date,holderPriorDate:new Date(Date.parse(date)-7*86400000).toISOString().slice(0,10)};
+assert.equal(rvConfluence(m,q,chip,heat,date).level,'four');
+assert.equal(rvConfluence(m,q,{...chip,flow:0},heat,date).level,'partial');
+const pending=rvConfluence(m,q,{flow:1},heat,date);
+assert.equal(pending.level,'pending');assert.equal(pending.confirmed,3);assert.equal(pending.known,3);
+assert.equal(rvConfluence({...m,gap20:10.01},q,chip,heat,date).level,'extended');
+assert.equal(rvConfluence(m,q,chip,heat,'2027-01-01').eligible,false);
+assert.equal(rvConfluence(m,q,{...chip,holderDate:'2020-01-01'},heat,date).known,3);
+assert.equal(rvConfluence(m,q,chip,{...heat,date:'2020-01-01'},date).known,3);
+assert.equal(rvConfluence(m,null,{},undefined,undefined).eligible,false);
 const chart=rvChartRows(r,{bars:[{date:'2025-12-30',close:11},{date:'2025-12-31',close:12},{date:'2026-01-02',close:13}]},3);
 assert.equal(chart[1].price,12);assert.equal(chart[2].price,null);assert.equal(chart[2].yoy,25);
+{
+  const handlers=new Map(),hidden={hidden:true,addEventListener(){}},toggle={addEventListener(){}};
+  const panel={innerHTML:'',querySelector:s=>s==='#hm-content'?hidden:toggle};
+  const bars=Array.from({length:25},(_,i)=>({date:new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10),close:100+i,low:99+i,volume:1000}));
+  const records=['1','2','3'].map(code=>({code,bars}));
+  const heatCtx={mode:'live',records,analyses:[],institutional:null,document:{getElementById:()=>panel,createElement:()=>({}),head:{append(){}}},getHotSectorGroups:()=>new Map([['測試',new Set(['1','2','3'])]]),addEventListener:(e,f)=>handlers.set(e,f),dispatchEvent(){},Event:class{},console};
+  heatCtx.window=heatCtx;vm.createContext(heatCtx);
+  vm.runInContext(fs.readFileSync('sector-heatmap.js','utf8'),heatCtx);
+  const snap=heatCtx.getSectorHeatSnapshot();
+  assert.equal(snap.date,bars.at(-1).date);assert.ok(Number.isFinite(snap.groups.get('測試').all));
+  assert.equal(snap.groups.get('測試').coverage,3);assert.equal(heatCtx.getSectorHeatSnapshot(),snap);
+  handlers.get('stock-data-ready')();assert.notEqual(heatCtx.getSectorHeatSnapshot(),snap);
+  assert.equal(hidden.hidden,true);
+}
 setImmediate(()=>{
   const expected=[...ctx.getHotSectorGroups().keys()].sort();
   const actual=[...root.innerHTML.matchAll(/class="sector-theme revenue-theme"[^>]*><summary>(.*?) <small>/g)].map(x=>x[1]).sort();
   assert.deepEqual(actual,Array.from(expected));
   assert.ok(root.innerHTML.includes('營收成長雷達 2.0'));assert.ok(root.innerHTML.includes('年增中位數'));
-  assert.ok(root.innerHTML.includes('已評'));assert.ok(!root.innerHTML.includes('NaN'));
+  assert.ok(root.innerHTML.includes('共振觀察條件'));assert.equal(nodes.get('#rv2-filter').value,'gap');assert.equal(nodes.get('#rv2-order').value,'confluence');assert.ok(!root.innerHTML.includes('NaN'));
   const outside=Object.keys(report.stocks).find(code=>![...ctx.getHotSectorGroups().values()].some(set=>set.has(code)));
   assert.ok(outside);root.querySelector('#revenue-search').value=outside;nodes.get('#revenue-search-form').onsubmit({preventDefault(){}});
   assert.ok(root.innerHTML.includes('data-code="'+outside+'"'));

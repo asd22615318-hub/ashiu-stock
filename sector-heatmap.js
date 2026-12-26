@@ -41,6 +41,18 @@ function calculateDay(day){
  return [{name,m,amount:m.reduce((s,x)=>s+x.amount,0),all,early,flow,chip:broker,validWeight,baseWeight,maReady:finite(maScore),instReady:finite(inst),brokerReady:finite(broker),change:avg(m.map(x=>x.change)),earlyCount:m.filter(x=>x.early===true).length}];
  });
 }
+// Read-only latest-day heat snapshot for other radars, without changing this view's filters.
+let sharedHeat=null;
+window.getSectorHeatSnapshot=function(){
+ if(mode!=='live'||!records.length||!window.getHotSectorGroups)return {date:null,groups:new Map()};
+ const date=records.reduce((latest,s)=>{const d=s.bars.at(-1)?.date;return d&&(!latest||d>latest)?d:latest;},null);
+ if(!date)return {date:null,groups:new Map()};
+ if(sharedHeat?.date===date&&sharedHeat.records===records&&sharedHeat.analyses===analyses&&sharedHeat.institutional===institutional)return sharedHeat.snapshot;
+ const groups=new Map(calculateDay(date).map(r=>[r.name,{name:r.name,all:r.all,early:r.early,coverage:r.m.length,validWeight:r.validWeight}]));
+ const snapshot={date,groups};
+ sharedHeat={date,records,analyses,institutional,snapshot};
+ return snapshot;
+};
 function historicalScore(b){
  if(b.length<360)return null;const i=b.length-1,t=b[i];if(!b.slice(-360).every(x=>finite(x.close)&&x.close>0))return null;
  const mean=n=>avg(b.slice(-n).map(x=>x.close));
@@ -72,5 +84,5 @@ root.innerHTML='<p>行情日期 '+esc(startDate===date?(date||'—'):(startDate+
 }
 root.addEventListener('change',e=>{if(e.target.matches('[data-hm-period]')){days=Number(e.target.value);render()}else if(e.target.matches('[data-hm-kind]')){tab=e.target.value;render(false)}});
 root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.hmDays){days=Number(b.dataset.hmDays);render()}else if(b.dataset.hmMode){tab=b.dataset.hmMode;render(false)}else if(b.dataset.hmGroup){selected=b.dataset.hmGroup;render(false);root.querySelector('.hm-members')?.previousElementSibling?.scrollIntoView({behavior:'smooth',block:'start'})}else if(b.dataset.hmStock){const a=analyses.find(s=>s.code===b.dataset.hmStock);if(a)openStockDetail(a,b);}});
-for(const e of ['stock-data-ready','broker-data-ready','cb-chip-data-ready'])window.addEventListener(e,()=>render());render();
+for(const e of ['stock-data-ready','broker-data-ready','cb-chip-data-ready'])window.addEventListener(e,()=>{sharedHeat=null;render();window.dispatchEvent(new Event('sector-heat-ready'));});render();
 })();
