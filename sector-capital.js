@@ -8,49 +8,58 @@
     const sub = (...names) => STOCK_GROUPS.filter(g => names.includes(g.sub));
     const codes = (...values) => [{codes:values}];
     const industry = name => [{codes:records.filter(s=>s.industry===name).map(s=>s.code)}];
+    // 2026-12-28 membership review: core companies and relevant supply chain only.
+    // TPEX industry value chain: https://ic.tpex.org.tw/introduce.php?ic=K000 (connectors)
+    // https://ic.tpex.org.tw/introduce.php?ic=F000&stk_code=6599 (industrial computers)
+    // https://ic.tpex.org.tw/introduce.php?ic=T000 (shipping)
+    // https://ic.tpex.org.tw/company_chain.php?stk_code=6672 (CCL)
+    // https://nweb.tpex.org.tw/tpex160/newstar_2.html (machine tools)
+    // https://ieknet.iek.org.tw/ieknews/news_open.aspx?nsl_id=be2f014b68a4403386e84d8055a6b2bc (CNC)
+    // https://money.udn.com/money/story/124512/9807393 (advanced packaging/chemicals/automation)
+    // Codes added in this review were checked against the official MOPS revenue snapshot.
     const definitions = [
       ['散熱', custom('散熱').concat(sub('液冷散熱','風扇散熱'))],
-      ['航運', sub('貨櫃航運','散裝航運')],
+      ['航運', sub('貨櫃航運','散裝航運').concat(codes('2612','2617','5608','2641'))],
       ['被動元件', custom('被動元件').concat(STOCK_GROUPS.filter(g => g.theme === '被動元件產業' && !g.sub.startsWith('上游材料') && !g.sub.startsWith('石英、'))) ],
       ['石英', custom('石英題材')],
       ['矽晶圓', STOCK_GROUPS.filter(g => g.theme === '半導體產業' && g.sub === '矽晶圓')],
-      ['記憶體', custom('記憶體').concat(sub('DRAM 製造','DRAM 模組','NAND Flash 控制晶片','NOR Flash','記憶體 IC 設計','工業級記憶體'))],
+      ['記憶體', custom('記憶體').concat(sub('DRAM 製造','DRAM 模組','NAND Flash 控制晶片','NOR Flash','記憶體 IC 設計','工業級記憶體')).concat(codes('8277','8088'))],
       ['PCB 製板', sub('PCB 製板族群','AI 伺服器 PCB','高速網通 PCB','HDI 高密度板','FPC 軟板')],
       ['PCB鑽孔鑽針頭概念', codes('8021','5498','3167','4526','1528','4577','2406','6706','8074')],
       ['PCB 載板', sub('IC 載板族群','ABF 載板','BT 載板')],
       ['PTFE（聚四氟乙烯）概念股', codes('8039','4939','6672','1303','6269')],
       ['台塑四寶', sub('塑化四寶')],
-      ['銅箔基板 CCL', sub('CCL 銅箔基板與高階材料')],
+      ['銅箔基板 CCL', sub('CCL 銅箔基板與高階材料').concat(codes('6672'))],
       ['玻纖布', custom('玻纖布')],
-      ['AI 伺服器', sub('AI 伺服器 ODM','伺服器機殼／機櫃','伺服器滑軌')],
+      ['AI 伺服器', sub('AI 伺服器 ODM','伺服器機殼／機櫃','伺服器滑軌').concat(codes('2356','3706'))],
       ['矽光子／CPO', custom('矽光子CPO').concat(sub('CPO 共封裝光學','矽光子 PIC','光收發模組'))],
-      ['重電', sub('重電／變壓器')],
+      ['重電', sub('重電／變壓器').concat(codes('1514'))],
       ['太陽能概念', codes('3576','6443','6244','5483','2406','3691','4934','6477','6538')],
       ['電池模組', custom('電池模組')],
       ['車用電子', sub('車用電子','車用二極體','車用鏡頭','車用 PCB')],
-      ['軍工', sub('航太軍工').concat(codes('2208','2630','2645','3718','5222','4541','4572','3004','4566','6829','8222','4916','6680','7402','7812','3597'))],
+      ['軍工', sub('航太軍工').concat(codes('2208','2630','2645','3718','5222','4541','4572','3004','4566','6829','8222','4916','6680','7402','7812','3597')).concat(codes('5314'))],
       ['光學鏡頭', custom('光學鏡頭')],
       ['低軌衛星', custom('低軌衛星')],
-      ['工具機', codes('4526','1583','1530','4510','4513','4563','6609','1540','4533','6606','7750','7709','4561').concat(codes('1528','4562','8092','1515','4538','8021','1597','2049','4540'))],
-      ['機器人／自動化', sub('機器人關節／減速機','工業自動化','機器視覺').concat(codes('4585','6188','2356','2324','2317','1504','4576','4583','2233','4571','4590','8234','6166','6922','3019','2374','3227','5474','2464','6215','8374','3379'))],
-      ['特用化學', custom('特化').concat(sub('特用化學','半導體特用材料'))],
+      ['工具機', codes('4526','1583','1530','4510','4513','4563','6609','1540','4533','6606','7750','7709','4561').concat(codes('1528','4562','8092','1515','4538','8021','1597','2049','4540')).concat(codes('4576','8234'))],
+      ['機器人／自動化', sub('機器人關節／減速機','工業自動化','機器視覺').concat(codes('4585','6188','2356','2324','2317','1504','4576','4583','2233','4571','4590','8234','6166','6922','3019','2374','3227','5474','2464','6215','8374','3379')).concat(codes('6438'))],
+      ['特用化學', custom('特化').concat(sub('特用化學','半導體特用材料')).concat(codes('1773','1711','4768'))],
       ['化學股', industry('化學工業')],
       ['鋼鐵', industry('鋼鐵工業')],
       ['LED', custom('光通訊led').concat(sub('Mini LED／Micro LED','LED 封裝'))],
       ['玻璃基板', codes('3149','4768','3583')],
       ['FOPLP 扇出型封裝', custom('扇形封裝').concat(codes('3481','6239'))],
-      ['CoWoS', sub('先進封裝 CoWoS').concat(codes('2467','6640','5443','4542','3680'))],
+      ['CoWoS', sub('先進封裝 CoWoS').concat(codes('2467','6640','5443','4542','3680')).concat(codes('7734','6438','2464','3711'))],
       ['功率半導體', custom('功率元件').concat(sub('功率半導體','第三代半導體 SiC／GaN'))],
       ['PMIC（電源管理IC）', custom('PMIC')],
       ['MCU（微控制器）', custom('MCU概念')],
       ['矽智財', custom('IP股').concat(sub('IP 矽智財'))],
-      ['連接器', custom('連接器').concat(sub('高速連接器'))],
+      ['連接器', custom('連接器').concat(sub('高速連接器')).concat(codes('3023','3501','6115','6133','4943','3217','3322','3492','3511','3710','5457','6126','6158','6185','6279','6290','6418','6913','8147'))],
       ['金融', industry('金融保險業')],
       ['電子通路', industry('電子通路業')],
       ['ASIC（特定應用積體電路）', sub('ASIC 客製化晶片')],
       ['半導體探針卡', sub('探針卡／測試介面')],
       ['鈣鈦礦', custom('鈣鈦礦')],
-      ['工業電腦', sub('工業電腦').concat(codes('6166','6206','8234','6579'))],
+      ['工業電腦', sub('工業電腦').concat(codes('6166','6206','8234','6579')).concat(codes('2397','2405','3022','3416','6928','7710','3088','3479','3577','3594','6245','6570','6680','6922','8050','8076'))],
       ['安全監控', custom('安全監控')],
       ['資訊服務', custom('資訊').concat(codes('6690','3029','6214','6811','6689','6221'))],
       ['面板', custom('面板').concat(sub('面板製造','面板驅動 IC'))],
@@ -60,17 +69,23 @@
     return new Map(definitions.map(([name,groups]) => [name,new Set(groups.flatMap(g => g.codes))]));
   }
   const signed = (value, digits = 1) => value == null ? '—' : `${value > 0 ? '+' : ''}${value.toFixed(digits)}`;
-  // Reuse the screener's market-wide rank, never rank just within a sector.
-  function sectorRankHtml(analysis,marketDate){
-    const rank=!!marketDate&&analysis?.t?.date===marketDate&&Number.isInteger(analysis?.rank)&&analysis.rank>0?analysis.rank:null;
-    return `<span class="sector-ma-rank ${rank===null?'sector-ma-rank-missing':''}" title="沿用選股工作台全市場均線排名；未達既有排行條件或資料不足者不列入">均線排名 ${rank===null?'—':'#'+rank}</span>`;
+  // Use the existing screener's 15-point score, including zero; never use market rank.
+  function sectorScore(analysis,marketDate){
+    return !!marketDate&&analysis?.t?.date===marketDate&&Number.isInteger(analysis?.score)&&analysis.score>=0&&analysis.score<=15?analysis.score:null;
+  }
+  function sectorScoreHtml(analysis,marketDate){
+    const score=sectorScore(analysis,marketDate);
+    const tier=score===null?'missing':score>=12?'high':score>=7?'mid':'low';
+    return `<span class="sector-ma-rank sector-ma-rank-${tier}" title="沿用選股工作台原有15分制：站上均線、收盤創高、均線排列；完整日線不足則待補">${score===null?'均線 —':'均線 '+score+'/15'}</span>`;
   }
   const sectorRankStyles=`<style>
     #sectors .sector-stock-statline{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;white-space:nowrap;min-width:0;font-variant-numeric:tabular-nums}
     #sectors .sector-stock .sector-ma-rank{font-size:13px;font-weight:700;color:#ffcf75;white-space:nowrap;text-align:right}
+    #sectors .sector-stock .sector-ma-rank-high{color:#ffcf75}
+    #sectors .sector-stock .sector-ma-rank-mid{color:#9cdbff}
+    #sectors .sector-stock .sector-ma-rank-low{color:#b3bdcd}
     #sectors .sector-stock .sector-ma-rank-missing{color:#a8b5c4;font-weight:500}
     #sector-hot-strength .sector-stock .sector-stock-statline{flex:0 0 auto}
-    #sector-hot-strength .sector-stock .hot-stock-ma{flex:1 0 100%}
     #sector-weekly-strength .sector-stock{grid-template-columns:minmax(0,1fr) auto;align-items:center}
     #sector-weekly-strength .sector-stock strong{min-width:0;overflow-wrap:anywhere}
     @media(max-width:400px){#sectors .sector-stock-statline{gap:5px}#sectors .sector-stock .sector-ma-rank{font-size:12px}#sector-weekly-strength .sector-stock{grid-template-columns:minmax(0,1fr)}#sector-weekly-strength .sector-stock-statline{justify-self:end}}
@@ -130,7 +145,7 @@
     rows.forEach(row => { row.score = row.changeRank * .5 + row.breadthRank * .3 + row.volumeRatioRank * .2; });
     rows.sort((a, b) => b.score - a.score || b.change - a.change);
     if(hot)latestHotRows=rows;
-    panel.innerHTML = `<details class="sector-capital-details" ${(hot ? hotRankingOpen : dailyRankingOpen) ? 'open' : ''}><summary class="sector-capital-head"><div><h2>${title}</h2><p>行情日期 ${esc(marketDate)} · ${rows.length} 個可比較族群</p></div><small class="sector-expand-hint">${(hot ? hotRankingOpen : dailyRankingOpen) ? '收合 −' : '展開 ＋'}</small></summary><p class="sector-capital-note">依族群成員等權平均漲幅 50%、上漲家數比例 30%、今日成交量／前 5 日均量 20% 的名次百分位排序。至少 3 檔有當日及前日價格、且可計算量能才列入；族群成員可能重疊。${hot ? '熱門細分排名至少 80% 有效成員須具完整量能。本表為當日相對熱度，不代表全部族群都在上漲；石英另列，PCB 製板與載板分開比較。金融、化學股、鋼鐵與電子通路採官方產業分類，其餘為主題及相關供應鏈名單；玻璃基板含材料與設備，資訊服務合併系統整合與資安，FOPLP 與 CoWoS 分開觀察。' : ''}</p>${hot ? `<div class="sector-search-form sector-group-filter"><label for="sector-group-select">族群篩選</label><select id="sector-group-select"><option value="">全部族群</option>${[...hotGroups().keys()].map(name=>`<option value="${esc(name)}" ${selectedGroup===name?'selected':''}>${esc(name)}</option>`).join('')}</select></div>` : ''}<div class="sector-capital-list">${(hot ? rows.filter(row=>!selectedGroup||row.theme===selectedGroup) : rows.slice(0, 10)).map((row, index) => `<article class="sector-capital-row"><div class="sector-capital-title"><b>${rows.indexOf(row) + 1}</b><strong><button type="button" class="sector-group-toggle" data-toggle-group="${esc(row.theme)}" aria-expanded="${hotMemberOpen.has(row.theme)}">${esc(row.theme)} <span aria-hidden="true">${hotMemberOpen.has(row.theme)?'−':'＋'}</span></button></strong><small>強度 ${row.score.toFixed(0)} 分</small></div><div class="sector-capital-metrics sector-daily-metrics"><span><small>平均漲幅</small><strong class="${row.change >= 0 ? 'positive' : 'negative'}">${signed(row.change, 2)}%</strong></span><span><small>上漲比例</small><strong>${fmt(row.breadth, 0)}%</strong></span><span><small>量／前 5 日</small><strong>${fmt(row.volumeRatio, 2)} 倍</strong></span><span><small>有效／名單</small><strong>${row.count} / ${row.total} 檔</strong></span></div><p class="hot-leaders">領漲：${row.leaders.map(({stock, change}) => `${esc(stock.name || stock.code)} ${signed(change, 1)}%`).join(' · ')}</p>${hot ? hotMembersHtml(row) : ''}</article>`).join('') || (hot&&selectedGroup?'<p>此族群目前沒有足夠的當日行情可排名，請選擇其他族群。</p>':'<p>目前沒有足夠的當日行情可排名。</p>')}</div></details>`;
+    panel.innerHTML = `<details class="sector-capital-details" ${(hot ? hotRankingOpen : dailyRankingOpen) ? 'open' : ''}><summary class="sector-capital-head"><div><h2>${title}</h2><p>行情日期 ${esc(marketDate)} · ${rows.length} 個可比較族群</p></div><small class="sector-expand-hint">${(hot ? hotRankingOpen : dailyRankingOpen) ? '收合 −' : '展開 ＋'}</small></summary><p class="sector-capital-note">依族群成員等權平均漲幅 50%、上漲家數比例 30%、今日成交量／前 5 日均量 20% 的名次百分位排序。至少 3 檔有當日及前日價格、且可計算量能才列入；族群成員可能重疊。${hot ? '熱門細分排名至少 80% 有效成員須具完整量能。本表為當日相對熱度，不代表全部族群都在上漲；石英另列，PCB 製板與載板分開比較。金融、化學股、鋼鐵與電子通路採官方產業分類，其餘為主題及相關供應鏈名單；玻璃基板含材料與設備，資訊服務合併系統整合與資安，FOPLP 與 CoWoS 分開觀察。' : ''}</p>${hot ? `<div class="sector-search-form sector-group-filter"><label for="sector-group-select">族群篩選</label><select id="sector-group-select"><option value="">全部族群</option>${[...hotGroups()].map(([name,codes])=>`<option value="${esc(name)}" ${selectedGroup===name?'selected':''}>${esc(name)}（${codes.size} 檔）</option>`).join('')}</select></div>` : ''}<div class="sector-capital-list">${(hot ? rows.filter(row=>!selectedGroup||row.theme===selectedGroup) : rows.slice(0, 10)).map((row, index) => `<article class="sector-capital-row"><div class="sector-capital-title"><b>${rows.indexOf(row) + 1}</b><strong><button type="button" class="sector-group-toggle" data-toggle-group="${esc(row.theme)}" aria-expanded="${hotMemberOpen.has(row.theme)}">${esc(row.theme)} <span aria-hidden="true">${hotMemberOpen.has(row.theme)?'−':'＋'}</span></button></strong><small>強度 ${row.score.toFixed(0)} 分</small></div><div class="sector-capital-metrics sector-daily-metrics"><span><small>平均漲幅</small><strong class="${row.change >= 0 ? 'positive' : 'negative'}">${signed(row.change, 2)}%</strong></span><span><small>上漲比例</small><strong>${fmt(row.breadth, 0)}%</strong></span><span><small>量／前 5 日</small><strong>${fmt(row.volumeRatio, 2)} 倍</strong></span><span><small>有效／名單</small><strong>${row.count} / ${row.total} 檔</strong></span></div><p class="hot-leaders">領漲：${row.leaders.map(({stock, change}) => `${esc(stock.name || stock.code)} ${signed(change, 1)}%`).join(' · ')}</p>${hot ? hotMembersHtml(row) : ''}</article>`).join('') || (hot&&selectedGroup?'<p>此族群目前沒有足夠的當日行情可排名，請選擇其他族群。</p>':'<p>目前沒有足夠的當日行情可排名。</p>')}</div></details>`;
     panel.querySelector('#sector-group-select')?.addEventListener('change', event=>{selectedGroup=event.target.value;window.renderSectorFlow();});
     const details=panel.querySelector('.sector-capital-details');
     panel.querySelector('.sector-capital-head')?.addEventListener('click', event=>{
@@ -164,17 +179,17 @@
       return {name,total:codes.size,members,change:members.length?average(members.map(s=>s.change)):null};
     }).filter(r=>r.members.length>=3).sort((a,b)=>b.change-a.change||a.name.localeCompare(b.name));
     const scale=Math.max(1,...rows.map(r=>Math.abs(r.change)));
-    panel.innerHTML=`<details open><summary class="sector-capital-head"><div><h2>本週平均漲跌%</h2><p>${esc(start)} 收盤 → ${esc(end)} 收盤</p></div><small>展開／收合</small></summary><p class="sector-capital-note">本週以週一至最新交易日計算，基準為前週最後交易日收盤；族群成員漲跌幅採等權平均，至少 3 檔具有起訖價格才排名。停牌或缺價個股不計，族群可能重疊。這是股價報酬，未還原除權息。</p><div>${rows.map((r,index)=>`<div style="padding:12px 0;border-bottom:1px solid #344052"><div style="display:flex;align-items:center;gap:12px"><span style="width:clamp(100px,25%,220px);flex-shrink:0;color:#ffe298">${index+1}. ${esc(r.name)}</span><span style="flex:1;min-width:20px;background:#192b3b;border-radius:4px;overflow:hidden"><i style="display:block;height:20px;width:${Math.abs(r.change)/scale*100}%;background:${r.change>=0?'#ff647b':'#4dd5bd'}"></i></span><strong style="min-width:80px;text-align:right;color:${r.change>=0?'#ff647b':'#4dd5bd'}">${signed(r.change,2)}%</strong></div><details style="margin-top:8px"><summary style="cursor:pointer;color:#f3f4f6">有效／名單 ${r.members.length} / ${r.total} 檔 · 查看本週表現</summary><div class="sector-members">${r.members.sort((a,b)=>b.change-a.change).map(s=>`<button type="button" class="sector-stock" data-hot-stock="${esc(s.code)}"><strong>${esc(s.name||s.code)} ${esc(s.code)}</strong><span class="sector-stock-statline"><span style="color:${s.change>=0?'#ff647b':'#4dd5bd'}">${signed(s.change,2)}%</span>${sectorRankHtml(analyses.find(a=>a.code===s.code),end)}</span></button>`).join('')}</div></details></div>`).join('')||'<p>目前沒有足夠的同期行情。</p>'}</div></details>`;
+    panel.innerHTML=`<details open><summary class="sector-capital-head"><div><h2>本週平均漲跌%</h2><p>${esc(start)} 收盤 → ${esc(end)} 收盤</p></div><small>展開／收合</small></summary><p class="sector-capital-note">本週以週一至最新交易日計算，基準為前週最後交易日收盤；族群成員漲跌幅採等權平均，至少 3 檔具有起訖價格才排名。停牌或缺價個股不計，族群可能重疊。這是股價報酬，未還原除權息。</p><div>${rows.map((r,index)=>`<div style="padding:12px 0;border-bottom:1px solid #344052"><div style="display:flex;align-items:center;gap:12px"><span style="width:clamp(100px,25%,220px);flex-shrink:0;color:#ffe298">${index+1}. ${esc(r.name)}</span><span style="flex:1;min-width:20px;background:#192b3b;border-radius:4px;overflow:hidden"><i style="display:block;height:20px;width:${Math.abs(r.change)/scale*100}%;background:${r.change>=0?'#ff647b':'#4dd5bd'}"></i></span><strong style="min-width:80px;text-align:right;color:${r.change>=0?'#ff647b':'#4dd5bd'}">${signed(r.change,2)}%</strong></div><details style="margin-top:8px"><summary style="cursor:pointer;color:#f3f4f6">有效／名單 ${r.members.length} / ${r.total} 檔 · 查看本週表現（依均線分數）</summary><div class="sector-members">${r.members.sort((a,b)=>(sectorScore(analyses.find(x=>x.code===b.code),end)??-1)-(sectorScore(analyses.find(x=>x.code===a.code),end)??-1)||b.change-a.change||a.code.localeCompare(b.code)).map(s=>`<button type="button" class="sector-stock" data-hot-stock="${esc(s.code)}"><strong>${esc(s.name||s.code)} ${esc(s.code)}</strong><span class="sector-stock-statline"><span style="color:${s.change>=0?'#ff647b':'#4dd5bd'}">${signed(s.change,2)}%</span>${sectorScoreHtml(analyses.find(a=>a.code===s.code),end)}</span></button>`).join('')}</div></details></div>`).join('')||'<p>目前沒有足夠的同期行情。</p>'}</div></details>`;
   }
 
   const supplyNotes = {
-    "工具機": "含加工設備、鑄件、刀具與精密傳動零件。",
+    "工具機": "含加工設備、鑄件、刀具、數控控制器與精密傳動零件。",
     "機器人／自動化": "含整機、關節傳動、機器視覺、控制器與自動化系統整合。",
     "軍工": "含國防造艦、軍機維修、無人機、航太零件及軍規電子，含透過子公司參與的企業。"
 };
   function hotMembersHtml(row) {
     const eligible=row.maMembers, above=eligible.filter(s=>s.bars.at(-1).close>average(s.bars.slice(-20).map(b=>b.close))).length;
-    return `${row.theme==='PCB鑽孔鑽針頭概念'?'<p>尖點、凱崴：鑽針／加工；大量、東台、恩德、達航：鑽孔設備／加工；惠特：雷射鑽孔；國碩：鑽針鍍膜；鉅橡：鑽孔墊板。</p>':''}${row.theme==='半導體探針卡'?'<p>旺矽、精測：探針卡；穎崴：測試座／介面；中探針：IC 測試探針。含相關測試介面供應鏈。</p>':''}${row.theme==='PTFE（聚四氟乙烯）概念股'?'<p>台虹、亞電、騰輝電子-KY、南亞：PTFE／含氟基板材料；台郡：相關電路板應用。各公司產品及驗證階段不同，概念名單不代表均已量產 AI 用 PTFE 材料。</p>':''}<p class="hot-ma20-status">站上 20MA：${eligible.length ? fmt(above/eligible.length*100,0)+'%（'+above+'/'+eligible.length+' 檔）' : '歷史不足'} · 有效日線 ${eligible.length}/${row.count} 檔</p><details class="sector-subgroup" data-hot-group="${esc(row.theme)}" ${hotMemberOpen.has(row.theme)?'open':''}><summary>相關個股 · 展開查看 ${row.count} 檔（依均線排名）</summary>${supplyNotes[row.theme]?`<p>${esc(supplyNotes[row.theme])}</p>`:''}${row.missing.length?`<p>本日缺少有效價格，未計入排名：${esc(row.missing.join("、"))}</p>`:''}<div class="sector-members">${[...row.members].sort((a,b)=>{const aa=analyses.find(s=>s.code===a.code),bb=analyses.find(s=>s.code===b.code);return (aa?.rank??Infinity)-(bb?.rank??Infinity)||(bb?.score??-1)-(aa?.score??-1)||a.code.localeCompare(b.code);}).map(s=>{const t=s.bars.at(-1),change=(t.close/s.bars.at(-2).close-1)*100,analysis=analyses.find(a=>a.code===s.code);return `<div class="sector-member"><button type="button" class="sector-stock" data-hot-stock="${esc(s.code)}"><strong>${esc(s.name||s.code)}</strong><small>${esc(s.code)} · 收盤 ${fmt(t.close)}</small><span class="sector-stock-statline"><span class="hot-stock-change ${change>0?'hot-change-up':change<0?'hot-change-down':'hot-change-flat'}">${signed(change,2)}%</span>${sectorRankHtml(analysis,t.date)}</span><span class="hot-stock-ma">均線 ${analysis?.score!=null?analysis.score+' / 15':'待補資料'}</span></button></div>`;}).join('')}</div></details>`;
+    return `${row.theme==='PCB鑽孔鑽針頭概念'?'<p>尖點、凱崴：鑽針／加工；大量、東台、恩德、達航：鑽孔設備／加工；惠特：雷射鑽孔；國碩：鑽針鍍膜；鉅橡：鑽孔墊板。</p>':''}${row.theme==='半導體探針卡'?'<p>旺矽、精測：探針卡；穎崴：測試座／介面；中探針：IC 測試探針。含相關測試介面供應鏈。</p>':''}${row.theme==='PTFE（聚四氟乙烯）概念股'?'<p>台虹、亞電、騰輝電子-KY、南亞：PTFE／含氟基板材料；台郡：相關電路板應用。各公司產品及驗證階段不同，概念名單不代表均已量產 AI 用 PTFE 材料。</p>':''}<p class="hot-ma20-status">站上 20MA：${eligible.length ? fmt(above/eligible.length*100,0)+'%（'+above+'/'+eligible.length+' 檔）' : '歷史不足'} · 有效日線 ${eligible.length}/${row.count} 檔</p><details class="sector-subgroup" data-hot-group="${esc(row.theme)}" ${hotMemberOpen.has(row.theme)?'open':''}><summary>相關個股 · 行情 ${row.count}／名單 ${row.total} 檔（均線分數由高到低）</summary>${supplyNotes[row.theme]?`<p>${esc(supplyNotes[row.theme])}</p>`:''}${row.missing.length?`<p>本日缺少有效價格，已列入名單但未計入熱度：${esc(row.missing.join("、"))}</p>`:''}<div class="sector-members">${[...row.members].sort((a,b)=>{const aa=analyses.find(s=>s.code===a.code),bb=analyses.find(s=>s.code===b.code);return (sectorScore(bb,b.bars.at(-1)?.date)??-1)-(sectorScore(aa,a.bars.at(-1)?.date)??-1)||a.code.localeCompare(b.code);}).map(s=>{const t=s.bars.at(-1),change=(t.close/s.bars.at(-2).close-1)*100,analysis=analyses.find(a=>a.code===s.code);return `<div class="sector-member"><button type="button" class="sector-stock" data-hot-stock="${esc(s.code)}"><strong>${esc(s.name||s.code)}</strong><small>${esc(s.code)} · 收盤 ${fmt(t.close)}</small><span class="sector-stock-statline"><span class="hot-stock-change ${change>0?'hot-change-up':change<0?'hot-change-down':'hot-change-flat'}">${signed(change,2)}%</span>${sectorScoreHtml(analysis,t.date)}</span></button></div>`;}).join('')}</div></details>`;
   }
 
   function renderStockSearch(root){
@@ -185,7 +200,7 @@
     const groups=hotGroups(),matches=analyses.filter(s=>(s.code+' '+s.name).toLowerCase().includes(query)).sort((a,b)=>(a.code===query?-1:b.code===query?1:0)||a.code.localeCompare(b.code));
     target.innerHTML=matches.map(stock=>{
       const memberships=[...groups].filter(([,codes])=>codes.has(stock.code)).map(([name])=>{const rank=latestHotRows.findIndex(row=>row.theme===name);return {name,rank};}).sort((a,b)=>(a.rank<0?Infinity:a.rank)-(b.rank<0?Infinity:b.rank));
-      return `<article class="sector-capital-row"><button type="button" class="sector-search-stock" data-hot-stock="${esc(stock.code)}">${esc(stock.name)} ${esc(stock.code)} ↗</button><p>收盤 ${fmt(stock.t.close)} · 行情日期 ${esc(stock.t.date)}</p><p class="sector-search-ma">均線 ${stock.score==null?'待補資料':stock.score+' / 15'} · ${stock.rank?'市場均線排名 #'+stock.rank:'未排名'}</p><div class="sector-search-groups">${memberships.map(({name,rank})=>`<p><strong>${esc(name)}</strong> · ${rank<0?'族群資料不足，未排名':'族群熱度第 '+(rank+1)+' / '+latestHotRows.length+' 名 · 強度 '+latestHotRows[rank].score.toFixed(0)+' 分'}</p>`).join('')||'<p>尚未納入目前細分族群名單。</p>'}</div></article>`;
+      return `<article class="sector-capital-row"><button type="button" class="sector-search-stock" data-hot-stock="${esc(stock.code)}">${esc(stock.name)} ${esc(stock.code)} ↗</button><p>收盤 ${fmt(stock.t.close)} · 行情日期 ${esc(stock.t.date)}</p><p class="sector-search-ma">均線分數 ${sectorScore(stock,stock.t.date)===null?'待補資料':stock.score+' / 15'}</p><div class="sector-search-groups">${memberships.map(({name,rank})=>`<p><strong>${esc(name)}</strong> · ${rank<0?'族群資料不足，未排名':'族群熱度第 '+(rank+1)+' / '+latestHotRows.length+' 名 · 強度 '+latestHotRows[rank].score.toFixed(0)+' 分'}</p>`).join('')||'<p>尚未納入目前細分族群名單。</p>'}</div></article>`;
     }).join('')||'<p class="sector-capital-note">找不到符合的個股，請確認代號或名稱；行情未載入時請稍後重試。</p>';
   }
 
