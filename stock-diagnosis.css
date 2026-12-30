@@ -34,3 +34,29 @@
 #stock-diagnosis .sd-empty{color:var(--muted);padding:6px 0}
 @media(max-width:840px){#stock-diagnosis .sd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){#stock-diagnosis .sd-content{padding:0 12px 14px}#stock-diagnosis .sd-grid{gap:7px}#stock-diagnosis .sd-tile{padding:8px}#stock-diagnosis .sd-tile h3{font-size:14px}#stock-diagnosis .sd-overview{padding:9px}#stock-diagnosis .sd-price>strong:first-child{font-size:22px}#stock-diagnosis .sd-fact{font-size:12px}#stock-diagnosis .sd-fact>b{max-width:100%}#stock-diagnosis .sd-lights{gap:2px}#stock-diagnosis .sd-light{padding:1px 3px}#stock-diagnosis .sd-note{font-size:11px}}
+#stock-diagnosis .sd-holding-status{font-size:17px;font-weight:800;margin-bottom:4px}
+#stock-diagnosis .sd-holding-block{border:1px solid #49344f;border-radius:6px;padding:6px;margin-top:6px}
+#stock-diagnosis .sd-holding-block>b{font-size:12px;color:#ffd27b}
+#stock-diagnosis .sd-holding-block .sd-fact:last-child{border-bottom:0}
+#stock-diagnosis .sd-smc-ref{font-size:13px;margin-bottom:8px}
+#stock-diagnosis .sd-smc-ref b{color:#ffd27b}
+#stock-diagnosis .sd-smc-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#stock-diagnosis .sd-smc-side{border:1px solid #425d76;border-radius:8px;padding:8px;min-width:0}
+#stock-diagnosis .sd-smc-side h4{font-size:14px;margin:0 0 6px}
+#stock-diagnosis .sd-smc-support{background:#152d3e;border-color:#356e85;color:#8fdef7}
+#stock-diagnosis .sd-smc-pressure{background:#38263c;border-color:#805a8a;color:#e2b6fb}
+#stock-diagnosis .sd-smc-zone{padding:7px 0;border-top:1px solid #ffffff24}
+#stock-diagnosis .sd-smc-zone>div{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 6px}
+#stock-diagnosis .sd-smc-zone strong{font-size:17px;font-variant-numeric:tabular-nums}
+#stock-diagnosis .sd-smc-zone span{font-size:11px;color:#f9dc94}
+#stock-diagnosis .sd-smc-zone small,#stock-diagnosis .sd-smc-row small{display:block;font-size:11px;color:#b1c2d3;line-height:1.5}
+#stock-diagnosis .sd-smc-side p{font-size:12px;margin:7px 0}
+#stock-diagnosis .sd-smc-details{margin-top:9px;font-size:12px}
+#stock-diagnosis .sd-smc-details summary{cursor:pointer;color:#b7d6ef;padding:6px 0}
+#stock-diagnosis .sd-smc-row{display:grid;grid-template-columns:minmax(0,.75fr) repeat(2,minmax(0,1fr));gap:5px;padding:6px 0;border-bottom:1px solid #49344f;font-variant-numeric:tabular-nums}
+#stock-diagnosis .sd-smc-row>div{min-width:0;overflow-wrap:anywhere}
+#stock-diagnosis .sd-smc-support-text{color:#8fdef7}
+#stock-diagnosis .sd-smc-pressure-text{color:#e2b6fb}
+#stock-diagnosis .sd-smc-head{color:#a7b8ce}
+#stock-diagnosis .sd-smc-retry{margin-top:8px;font-size:12px}
+@media(max-width:480px){#stock-diagnosis .sd-smc-columns{grid-template-columns:minmax(0,1fr)}#stock-diagnosis .sd-smc-row{gap:4px;font-size:11px}}

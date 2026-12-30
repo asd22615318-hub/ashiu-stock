@@ -264,13 +264,7 @@ async function renderSmcZones(stock) {
   const key = `${stock.code}:${stock.market}`;
   let data = smcMinuteCache.get(key);
   try {
-    if (!data || Date.now() - data.loaded > 120000) {
-      const response = await fetch(`/api/intraday?code=${encodeURIComponent(stock.code)}&market=${encodeURIComponent(stock.market)}`, { credentials: 'same-origin' });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || '分 K 載入失敗');
-      data = { bars: smcClean(body.bars || []), loaded: Date.now() };
-      smcMinuteCache.set(key, data);
-    }
+    if (!data || Date.now() - data.loaded > 120000) data = await smcLoadMinutes(stock);
     if (request === smcZoneRequest) smcRender(stock, data.bars);
   } catch (error) {
     if (request === smcZoneRequest) el.innerHTML = `<p class="smc-zone-pending">${esc(error.message || '分 K 載入失敗')}。日 K 與週 K 仍可查看。</p>`;
@@ -278,3 +272,94 @@ async function renderSmcZones(stock) {
 }
 
 
+
+/* Stock diagnosis: confirmed intraday bars and exact cross-timeframe overlap. */
+const smcMinutePending = new Map();
+async function smcLoadMinutes(stock) {
+  const key = `${stock.code}:${stock.market}`, cached = smcMinuteCache.get(key);
+  if (cached && Date.now() - cached.loaded < 120000) return cached;
+  if (smcMinutePending.has(key)) return smcMinutePending.get(key);
+  const pending = (async () => {
+    const response = await fetch(`/api/intraday?code=${encodeURIComponent(stock.code)}&market=${encodeURIComponent(stock.market)}`, {credentials:'same-origin',signal:AbortSignal.timeout(20000)});
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || '分 K 載入失敗');
+    const bars=smcClean(body.bars || []).filter(b=>Number.isFinite(b.time)).sort((a,b)=>a.time-b.time);
+    if(!bars.length)throw new Error('分 K 來源沒有有效資料');
+    const data={bars,loaded:Date.now(),source:body.source||'既有分 K 資料源'};
+    smcMinuteCache.set(key,data);
+    return data;
+  })();
+  smcMinutePending.set(key,pending);
+  try{return await pending;}finally{smcMinutePending.delete(key);}
+}
+function smcTaipeiDay(time){
+  return new Date((time+8*3600)*1000).toISOString().slice(0,10);
+}
+function smcDiagnosisCompleted(raw, period, now=Date.now()){
+  const groups=new Map();
+  const clean=smcClean(raw||[]).filter(b=>Number.isFinite(b.time)&&b.time>0).sort((a,b)=>a.time-b.time);
+  for(const b of clean){
+    const local=new Date((b.time+8*3600)*1000),minute=local.getUTCHours()*60+local.getUTCMinutes()-540;
+    if(minute<0||minute>=270||minute%5!==0||local.getUTCSeconds()!==0)continue;
+    const start=Math.floor(minute/period)*period,end=Math.min(start+period,270);
+    const key=local.toISOString().slice(0,10)+':'+start;
+    if(!groups.has(key))groups.set(key,{bars:new Map(),start,end});
+    groups.get(key).bars.set(minute,b);
+  }
+  const output=[];
+  for(const group of groups.values()){
+    const {bars,start,end}=group,first=bars.get(start);
+    if(!first||first.time*1000+(end-start)*60000>now||bars.size!==(end-start)/5)continue;
+    const values=[];for(let m=start;m<end;m+=5){if(bars.has(m))values.push(bars.get(m));}
+    if(values.length!==(end-start)/5)continue;
+    const b=period===5?values[0]:smcMinutes(values,period)[0];
+    output.push({...b,endTime:first.time+(end-start)*60});
+  }
+  return output.sort((a,b)=>a.time-b.time);
+}
+// Exact intersection of currently valid zones, with one source per timeframe.
+function smcDiagnosisConfluence(models,close,side,limit=3){
+  if(!Number.isFinite(close)||close<=0)return [];
+  const zones=models.flatMap(a=>a.zones||[]).filter(z=>['5','15','30','60'].includes(String(z.period))&&z.status==='有效'&&z.side===side&&Number.isFinite(z.low)&&Number.isFinite(z.high)&&z.low>0&&z.low<=z.high&&(side==='support'?z.low<=close&&z.high>=close*.85:z.high>=close&&z.low<=close*1.15));
+  const endpoints=[...new Set(zones.flatMap(z=>[z.low,z.high]))],matches=new Map();
+  for(const point of endpoints){
+    const byPeriod=new Map();
+    for(const zone of zones){
+      if(zone.low>point||zone.high<point)continue;
+      const k=String(zone.period),old=byPeriod.get(k);
+      if(!old||zone.high-zone.low<old.high-old.low||(zone.high-zone.low===old.high-old.low&&zone.created>old.created))byPeriod.set(k,zone);
+    }
+    if(byPeriod.size<2)continue;
+    const sources=[...byPeriod.values()].sort((a,b)=>Number(b.period)-Number(a.period));
+    const low=Math.max(...sources.map(z=>z.low)),high=Math.min(...sources.map(z=>z.high));
+    if(low>high)continue;
+    const distance=(side==='support'?Math.max(0,close-high):Math.max(0,low-close))/close*100;
+    const key=[low,high,...sources.map(z=>z.period)].join(':');
+    matches.set(key,{low,high,sources,periods:sources.map(z=>String(z.period)),distance});
+  }
+  const ordered=[...matches.values()].sort((a,b)=>b.periods.length-a.periods.length||a.distance-b.distance||(a.high-a.low)-(b.high-b.low));
+  const result=[];
+  for(const z of ordered){
+    if(result.some(x=>Math.max(x.low,z.low)<=Math.min(x.high,z.high)))continue;
+    result.push(z);if(result.length>=limit)break;
+  }
+  return result;
+}
+function smcDiagnosisModel(stock,raw,now=Date.now()){
+  const daily=stock.bars||[],dailyDate=daily.at(-1)?.date||'',dailyClose=daily.at(-1)?.close;
+  const completed=smcDiagnosisCompleted(raw,5,now),latest=completed.at(-1);
+  const minuteDate=latest?smcTaipeiDay(latest.time):null;
+  const stale=!!(minuteDate&&dailyDate&&minuteDate<dailyDate);
+  const intraday=latest&&!stale?['60','30','15','5'].map(period=>{
+    const bars=period==='5'?completed:smcDiagnosisCompleted(raw,Number(period),now);
+    return smcAnalyze(bars,period);
+  }):[];
+  const close=latest&&!stale?latest.close:dailyClose;
+  const analyses=[smcAnalyze(daily,'day'),smcAnalyze(smcWeekly(daily),'week'),...intraday];
+  const rows=analyses.map(a=>({period:a.period,count:a.bars.length,trend:a.trend,
+    support:smcNearest(a.zones,close,'support',1)[0]||null,
+    pressure:smcNearest(a.zones,close,'pressure',1)[0]||null}));
+  return {close,dailyDate,minuteDate,minuteEnd:latest?.endTime||null,stale,hasMinutes:!!(latest&&!stale),rows,
+    support:smcDiagnosisConfluence(intraday,close,'support'),
+    pressure:smcDiagnosisConfluence(intraday,close,'pressure')};
+}

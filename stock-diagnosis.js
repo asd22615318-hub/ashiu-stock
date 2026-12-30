@@ -22,9 +22,16 @@
     const ma=n=>{const v=bars.slice(-n).map(b=>b.close);return v.length===n&&v.every(validPrice)?average(v):null;};
     const ma5=ma(5),ma10=ma(10),ma20=ma(20),ma60=ma(60),low3=bars.slice(-3).map(b=>b.low);
     const threeLow=low3.length===3&&low3.every(validPrice)?Math.min(...low3):null;
-    const w=weeks.at(-1),p=weeks.at(-2),curr=w?.stocks?.[s.code]?.['400'],old=p?.stocks?.[s.code]?.['400'];
-    const holding=finite(curr)&&!w?.invalid_stocks?.[s.code]?curr:null;
-    const delta=holding!==null&&finite(old)&&!p?.invalid_stocks?.[s.code]&&dateOK(w?.date)&&dateOK(p?.date)&&w.date>p.date?Math.round((holding-old)*100)/100:null;
+    const w=weeks.at(-1),p=weeks.at(-2);
+    const holdingAt=(week,threshold)=>{const v=week?.stocks?.[s.code]?.[threshold];return dateOK(week?.date)&&!week?.invalid_stocks?.[s.code]&&finite(v)&&v>=0&&v<=100?v:null;};
+    const holdingChange=threshold=>{
+      const current=holdingAt(w,threshold),prior=holdingAt(p,threshold);
+      const delta=current!==null&&prior!==null&&w.date>p.date?Math.round((current-prior)*100)/100:null;
+      return {current,prior,delta};
+    };
+    const holdings400=holdingChange('400'),holdings1000=holdingChange('1000');
+    const holding=holdings400.current,delta=holdings400.delta;
+    const holdingTrend=delta===null||holdings1000.delta===null?'資料待補':delta>0&&holdings1000.delta>0?'雙增':delta<0&&holdings1000.delta<0?'雙減':delta===0&&holdings1000.delta===0?'雙持平':'增減不一致／部分持平';
     const daily=finite(institution?.total)?institution.total:null;
     const five=finite(flow?.net)&&flow?.dates?.length===5?flow.net:null;
     const dayAligned=!!t.date&&institution?.date===t.date;
@@ -42,7 +49,7 @@
     const membership=[...groups].filter(([,codes])=>codes.has(s.code)).map(([name])=>name);
     const exactVal=valuation?.date===t.date?valuation:null;
     return {t,prev,ma5,ma10,ma20,ma60,threeLow,monthBias:bias(t.close,ma20),quarterBias:bias(t.close,ma60),
-      score,known:s.known,missing:s.missing,holding,delta,week:w?.date,priorWeek:p?.date,
+      score,known:s.known,missing:s.missing,holding,delta,holdings400,holdings1000,holdingTrend,week:w?.date,priorWeek:p?.date,
       daily,five,dayDate:institution?.date,fiveDates:flow?.dates,dayAligned,fiveAligned,revenue,streak:monthlyStreak(revenue),
       membership,valuation:valuation||null,valuationAligned:!!exactVal,valuationDate:valuation?.date,relative:exactVal&&relative?.status==='ready'?relative:null,
       status,up,down,available:usable.length,signals,change:finite(s.change)?s.change:validPrice(t.close)&&validPrice(prev.close)?(t.close/prev.close-1)*100:null};
@@ -67,6 +74,34 @@
   const tile=(title,html,wide=false)=>'<article class="sd-tile'+(wide?' sd-wide':'')+'"><h3>'+text(title)+'</h3>'+html+'</article>';
   const note=s=>'<small class="sd-note">'+text(s)+'</small>';
   const lights=(values,labels,kind)=>'<div class="sd-lights">'+labels.map((label,i)=>'<span class="sd-light '+(values?.[i]===true?kind:values?.[i]===false?'sd-off':'sd-unknown')+'" title="'+text(label+'：'+(values?.[i]===true?'符合':values?.[i]===false?'不符合':'待補'))+'">'+text(label)+'</span>').join('')+'</div>';
+  const periodLabel=p=>p==='day'?'日 K':p==='week'?'週 K':p+' 分 K';
+  const zonePrice=z=>z?number(z.low)+'～'+number(z.high):'—';
+  function renderDiagnosisSmc(s,el){
+    if(!el)return;
+    if(typeof smcDiagnosisModel!=='function'||typeof smcLoadMinutes!=='function'){el.innerHTML=note('SMC 模組尚未載入，請重新整理網頁。');return;}
+    function paint(m,message,source){
+      const status=m.hasMinutes?'分 K 截至 '+smcStamp(m.minuteEnd)+' · '+source:m.stale?'分 K '+m.minuteDate+' 早於日線 '+m.dailyDate+'，暫不納入共振。':message;
+      const zoneCard=(list,side,label)=>'<div class="sd-smc-side '+side+'"><h4>'+label+'</h4>'+ (list.length?list.map(z=>'<div class="sd-smc-zone"><div><strong>'+zonePrice(z)+'</strong><span>'+z.periods.length+' 週期共振</span></div><small>'+text(z.periods.map(periodLabel).join('、'))+' · 距參考價 '+number(z.distance)+'%</small><small>'+text(z.sources.map(x=>periodLabel(x.period)+' '+x.type).join('、'))+'</small></div>').join(''):'<p class="sd-muted">'+(m.hasMinutes?'未形成有效重疊區':'分 K 待補')+'</p>')+'</div>';
+      const rowZone=(z,insufficient)=>z?'<strong>'+zonePrice(z)+'</strong><small>'+text(z.type)+'</small>':'<span class="sd-muted">'+(insufficient?'資料不足':'未形成')+'</span>';
+      const rows=['60','30','15','5','day','week'].map(p=>{
+        const r=m.rows.find(x=>x.period===p);
+        return '<div class="sd-smc-row"><div><b>'+periodLabel(p)+'</b><small>'+text(r?r.trend+' · '+r.count+' 根':'分 K 待補')+'</small></div><div class="sd-smc-support-text">'+rowZone(r?.support,!r||r.count<22)+'</div><div class="sd-smc-pressure-text">'+rowZone(r?.pressure,!r||r.count<22)+'</div></div>';
+      }).join('');
+      el.innerHTML='<div class="sd-smc-ref"><span>參考價 <b>'+number(m.close)+'</b> · '+text(m.hasMinutes?'最新完整 5 分 K 收盤':'最近日 K 收盤 '+m.dailyDate)+'</span>'+note(status)+'</div>'+
+        '<div class="sd-smc-columns">'+zoneCard(m.support,'sd-smc-support','支撐共振')+zoneCard(m.pressure,'sd-smc-pressure','壓力共振')+'</div>'+
+        '<details class="sd-smc-details"><summary>查看各週期最近有效區間</summary><div class="sd-smc-row sd-smc-head"><b>週期</b><b>支撐</b><b>壓力</b></div>'+rows+'</details>'+
+        note('沿用結構高低點、OB、FVG。僅納入已確認且未失效、至少兩種分 K 價格重疊、距參考價 15% 內的區間；依共振週期數、距離排序，各最多 3 區。日／週 K 另列（週 K 含本週截至日線），不計分 K 共振。近五日分 K 同源合成，並非獨立訊號。')+
+        (m.hasMinutes?'':'<button type="button" class="ghost sd-smc-retry" data-smc-retry>重新載入分 K</button>');
+      el.querySelector('[data-smc-retry]')?.addEventListener('click',()=>renderDiagnosisSmc(s,el));
+    }
+    const cache=typeof smcMinuteCache!=='undefined'?smcMinuteCache.get(s.code+':'+s.market):null;
+    if(cache&&Date.now()-cache.loaded<120000){paint(smcDiagnosisModel(s,cache.bars),'分 K 待補',cache.source);return;}
+    paint(smcDiagnosisModel(s,null),'正在載入分 K…','');
+    if(!['上市','上櫃'].includes(s.market)){paint(smcDiagnosisModel(s,null),'此市場尚無分 K 來源。','');return;}
+    const current=()=>activeCode===s.code&&out.querySelector('.sd-smc-content')===el;
+    smcLoadMinutes(s).then(data=>{if(current())paint(smcDiagnosisModel(s,data.bars),'分 K 尚無完整 K 棒。',data.source);})
+      .catch(()=>{if(current())paint(smcDiagnosisModel(s,null),'分 K 暫時無法取得，日／週 K 仍可查看。','');});
+  }
   function renderStock(s){
     const report=window.getStockRevenueReport?.();
     const d=assess(s,{revenue:report?.stocks?.[s.code],weeks:ownership?.weeks||[],institution:institutional?.stocks?.[s.code],
@@ -85,13 +120,16 @@
       '<small class="sd-note">站上均線</small>'+lights(s.stand,['5','10','20','60','120','240'],'sd-gold')+
       '<small class="sd-note">收盤創高</small>'+lights(s.fresh,['5','10','20','60','120','360'],'sd-red')+
       '<small class="sd-note">均線排列</small>'+lights(s.order,['20>60','60>120','120>360'],'sd-purple'));
-    const holdings=tile('集保大戶籌碼',fact('400 張以上持股',d.holding===null?'待補':number(d.holding)+'%')+fact('本週持股變化',signed(d.delta,' pp'))+note(d.week?'集保 '+(d.priorWeek?d.priorWeek+' → ':'')+d.week+'；pp＝百分點。':'集保週資料尚未齊'));
+    const holdingBlock=(label,h)=>'<div class="sd-holding-block"><b>'+text(label)+'</b>'+fact('本週持股',h.current===null?'待補':number(h.current)+'%')+fact('前週持股',h.prior===null?'待補':number(h.prior)+'%')+fact('週增減',signed(h.delta,' pp'))+'</div>';
+    const holdings=tile('集保大戶增減','<div class="sd-holding-status '+(d.holdingTrend==='雙增'?'sd-up':d.holdingTrend==='雙減'?'sd-down':'sd-amber')+'">'+text(d.holdingTrend)+'</div>'+holdingBlock('400 張以上',d.holdings400)+holdingBlock('1,000 張以上',d.holdings1000)+note(d.week?'集保 '+(d.priorWeek?d.priorWeek+' → ':'')+d.week+'；pp＝百分點。兩級距有重疊，不能加總；綜合問診維持原 400 張週增計分。':'集保週資料尚未齊'));
     const inst=tile('三大法人',fact(d.dayAligned?'今日淨買賣超':'最近法人日報',signed(d.daily,' 張',0))+fact('近 5 日淨買賣超',signed(d.five,' 張',0))+note((d.dayDate?'日報 '+d.dayDate:'日報待補')+(d.fiveDates?.length?' · 近5日 '+d.fiveDates.at(-1)+' → '+d.fiveDates[0]:'')+((d.dayDate&&!d.dayAligned)||(d.fiveDates?.length&&!d.fiveAligned)?' · 與最新行情未對齊，未列入問診判斷':'')+'；外資、投信、自營商合計。'));
     const rev=tile('營收成長',fact('年增率',signed(r?.yoy,'%'))+fact('月增率',signed(r?.mom,'%'))+fact('累計年增',signed(r?.ytd_yoy,'%'))+fact('連續年增為正',d.streak===null?'待補':(d.streak.complete?'':'至少 ')+d.streak.count+' 個月')+note(r?.month?'營收月份 '+r.month+' · 公開資訊觀測站':'尚無月營收資料'));
     const group=tile('族群與型態',fact('官方產業',text(s.industry||'未分類'))+'<div class="sd-tags">'+(d.membership.length?d.membership.map(g=>'<span>'+text(g)+'</span>').join(''):'<span class="sd-muted">目前未列入細分族群</span>')+'</div><small class="sd-note">現有型態候選</small><div class="sd-tags">'+(patterns.length?patterns.map(p=>'<span>'+text(p)+'</span>').join(''):'<span class="sd-muted">未出現既有型態候選</span>')+'</div>');
     const val=tile('估值與獲利',fact('官方本益比',finite(v?.pe)&&v.pe>0?number(v.pe)+' 倍':'待補')+fact('官方股價淨值比',finite(v?.pb)&&v.pb>0?number(v.pb)+' 倍':'待補')+fact('產業相對估值',relative?text(relative.level)+' · '+number(relative.median)+' 倍中位數':'待補')+fact('近四季 EPS／前四季','財報待接入')+fact('獲利成長／營益率','財報待接入')+fact('預估本益比','未提供預測資料')+note(v?'估值日 '+v.date+'；非預估 PE。'+(d.valuationAligned?'':' 與行情不同，暫不做同業比較。'):'官方估值尚未齊'));
     const defense=tile('價格參考線',fact('5 日線',number(d.ma5))+fact('10 日線',number(d.ma10))+fact('月線（20 日）',number(d.ma20))+fact('季線（60 日）',number(d.ma60))+fact('近三根日 K 低點',number(d.threeLow))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
-    out.innerHTML=summary+'<div class="sd-grid">'+status+maTile+holdings+inst+rev+group+val+defense+'</div>';
+    const smcTile=tile('SMC 支撐壓力共振','<div class="sd-smc-content"></div>',true);
+    out.innerHTML=summary+'<div class="sd-grid">'+status+maTile+holdings+inst+rev+group+val+defense+smcTile+'</div>';
+    renderDiagnosisSmc(s,out.querySelector('.sd-smc-content'));
     out.querySelector('[data-sd-detail]')?.addEventListener('click',e=>openStockDetail(s,e.currentTarget));
   }
   function search(){
