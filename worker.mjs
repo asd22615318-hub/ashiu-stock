@@ -152,7 +152,8 @@ export default {
     const asset = await env.ASSETS.fetch(request);
     const response = new Response(asset.body, asset);
     for (const [key, value] of Object.entries(headers)) response.headers.set(key, value);
-    if (url.pathname === '/market-data.json.gz' && asset.ok) response.headers.set('Cache-Control', 'private, max-age=300');
+    // Never reuse an HTTP-cached market snapshot after a new official close is published.
+    if (url.pathname === '/market-data.json.gz' && asset.ok) response.headers.set('Cache-Control', 'private, no-store, max-age=0');
     return response;
   }
 };
