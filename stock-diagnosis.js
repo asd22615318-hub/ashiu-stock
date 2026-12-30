@@ -79,27 +79,27 @@
   function renderDiagnosisSmc(s,el){
     if(!el)return;
     if(typeof smcDiagnosisModel!=='function'||typeof smcLoadMinutes!=='function'){el.innerHTML=note('SMC 模組尚未載入，請重新整理網頁。');return;}
-    function paint(m,message,source){
-      const status=m.hasMinutes?'分 K 截至 '+smcStamp(m.minuteEnd)+' · '+source:m.stale?'分 K '+m.minuteDate+' 早於日線 '+m.dailyDate+'，暫不納入共振。':message;
+    function paint(m,message,source,range){
+      const status=m.hasMinutes?'分 K '+m.minuteStart+' ～ '+smcStamp(m.minuteEnd)+' · '+source+(range==='5d'?'（近月來源暫不可用，改用近五日）':''):m.stale?'分 K '+m.minuteDate+' 早於日線 '+m.dailyDate+'，暫不納入共振。':message;
       const zoneCard=(list,side,label)=>'<div class="sd-smc-side '+side+'"><h4>'+label+'</h4>'+ (list.length?list.map(z=>'<div class="sd-smc-zone"><div><strong>'+zonePrice(z)+'</strong><span class="'+(z.periods.length>1?'sd-smc-multi':'sd-smc-single')+'">'+(z.periods.length>1?z.periods.length+' 週期共振':'單週期')+'</span></div><small>'+text(z.periods.map(periodLabel).join('、'))+' · 距參考價 '+number(z.distance)+'%</small><small>'+text(z.sources.map(x=>periodLabel(x.period)+' '+x.type).join('、'))+'</small></div>').join(''):'<p class="sd-muted">'+(m.hasMinutes?'尚無有效區間':'分 K 待補；日／週 K 尚無有效區間')+'</p>')+'</div>';
       const rowZone=(z,insufficient)=>z?'<strong>'+zonePrice(z)+'</strong><small>'+text(z.type)+'</small>':'<span class="sd-muted">'+(insufficient?'資料不足':'未形成')+'</span>';
       const rows=['60','30','15','5','day','week'].map(p=>{
         const r=m.rows.find(x=>x.period===p);
-        return '<div class="sd-smc-row"><div><b>'+periodLabel(p)+'</b><small>'+text(r?r.trend+' · '+r.count+' 根':'分 K 待補')+'</small></div><div class="sd-smc-support-text">'+rowZone(r?.support,!r||r.count<22)+'</div><div class="sd-smc-pressure-text">'+rowZone(r?.pressure,!r||r.count<22)+'</div></div>';
+        return '<div class="sd-smc-row"><div><b>'+periodLabel(p)+'</b><small>'+text(r?r.trend+' · '+r.count+(r.count<22?' / 22':'')+' 根':'分 K 待補')+'</small></div><div class="sd-smc-support-text">'+rowZone(r?.support,!r||r.count<22)+'</div><div class="sd-smc-pressure-text">'+rowZone(r?.pressure,!r||r.count<22)+'</div></div>';
       }).join('');
       el.innerHTML='<div class="sd-smc-ref"><span>參考價 <b>'+number(m.close)+'</b> · '+text(m.hasMinutes?'最新完整 5 分 K 收盤':'最近日 K 收盤 '+m.dailyDate)+'</span>'+note(status)+'</div>'+
         '<div class="sd-smc-columns">'+zoneCard(m.displaySupport,'sd-smc-support','支撐區間')+zoneCard(m.displayPressure,'sd-smc-pressure','壓力區間')+'</div>'+
         '<details class="sd-smc-details"><summary>查看各週期最近有效區間</summary><div class="sd-smc-row sd-smc-head"><b>週期</b><b>支撐</b><b>壓力</b></div>'+rows+'</details>'+
-        note('沿用結構高低點、OB、FVG。僅列已確認且未失效的區間。距參考價 15% 內、至少兩種分 K 重疊者優先；其餘以最近的單週期有效區間補足，各最多 3 區。沒有有效分 K 區間時，以日／週 K 作參考（週 K 含本週截至日線），不算分 K 共振。近五日分 K 同源合成，並非獨立訊號。')+
+        note('沿用結構高低點、OB、FVG。僅列已確認且未失效的區間。距參考價 15% 內、至少兩種分 K 重疊者優先；其餘以最近的單週期有效區間補足，各最多 3 區。沒有有效分 K 區間時，以日／週 K 作參考（週 K 含本週截至日線），不算分 K 共振。優先取近一個月 5 分 K，至少 22 根完整 K 棒才確認結構；各分 K 同源合成，並非獨立訊號。')+
         (m.hasMinutes?'':'<button type="button" class="ghost sd-smc-retry" data-smc-retry>重新載入分 K</button>');
       el.querySelector('[data-smc-retry]')?.addEventListener('click',()=>renderDiagnosisSmc(s,el));
     }
     const cache=typeof smcMinuteCache!=='undefined'?smcMinuteCache.get(s.code+':'+s.market):null;
-    if(cache&&Date.now()-cache.loaded<120000){paint(smcDiagnosisModel(s,cache.bars),'分 K 待補',cache.source);return;}
+    if(cache&&Date.now()-cache.loaded<120000){paint(smcDiagnosisModel(s,cache.bars),'分 K 待補',cache.source,cache.range);return;}
     paint(smcDiagnosisModel(s,null),'正在載入分 K…','');
     if(!['上市','上櫃'].includes(s.market)){paint(smcDiagnosisModel(s,null),'此市場尚無分 K 來源。','');return;}
     const current=()=>activeCode===s.code&&out.querySelector('.sd-smc-content')===el;
-    smcLoadMinutes(s).then(data=>{if(current())paint(smcDiagnosisModel(s,data.bars),'分 K 尚無完整 K 棒。',data.source);})
+    smcLoadMinutes(s).then(data=>{if(current())paint(smcDiagnosisModel(s,data.bars),'分 K 尚無完整 K 棒。',data.source,data.range);})
       .catch(()=>{if(current())paint(smcDiagnosisModel(s,null),'分 K 暫時無法取得，日／週 K 仍可查看。','');});
   }
   function renderStock(s){

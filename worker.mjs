@@ -139,15 +139,26 @@ export default {
       const market = url.searchParams.get('market') || '';
       if (!/^\d{4,6}$/.test(code) || !['上市', '上櫃'].includes(market)) return Response.json({ error: '股票代號或市場無效' }, { status: 400, headers });
       const symbol = code + (market === '上櫃' ? '.TWO' : '.TW');
-      try {
-        const upstream = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=5m&range=5d&includePrePost=false`, { headers: { 'User-Agent': 'Mozilla/5.0' }, cf: { cacheTtl: 120, cacheEverything: true } });
-        if (!upstream.ok) throw new Error('分 K 來源暫時無法使用');
-        const result = (await upstream.json())?.chart?.result?.[0];
-        const quote = result?.indicators?.quote?.[0], times = result?.timestamp || [];
-        if (!quote || !times.length) throw new Error('目前沒有分 K 資料');
-        const bars = times.map((time, i) => ({ time, open: quote.open?.[i], high: quote.high?.[i], low: quote.low?.[i], close: quote.close?.[i], volume: quote.volume?.[i] })).filter(b => Number.isFinite(b.open) && Number.isFinite(b.high) && Number.isFinite(b.low) && Number.isFinite(b.close) && Number.isFinite(b.volume) && b.volume >= 0 && b.high >= b.low);
-        return Response.json({ symbol, source: 'Yahoo Finance', interval: '5m', bars }, { headers: { ...headers, 'Cache-Control': 'private, max-age=120' } });
-      } catch (error) { return Response.json({ error: error.message || '分 K 載入失敗' }, { status: 502, headers }); }
+      const requestedRange = url.searchParams.get('range') || '5d';
+      if (!['5d','1mo'].includes(requestedRange)) return Response.json({ error: '不支援的分 K 歷史範圍' }, { status: 400, headers });
+      // Only SMC requests a month; keep existing short-range callers unchanged.
+      let errorMessage = '分 K 載入失敗';
+      for (const range of requestedRange === '1mo' ? ['1mo','5d'] : ['5d']) {
+        try {
+          const upstream = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=5m&range=${range}&includePrePost=false`, {
+            headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000),
+            cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 120, '300-599': -1 } }
+          });
+          if (!upstream.ok) throw new Error('分 K 來源暫時無法使用');
+          const result = (await upstream.json())?.chart?.result?.[0];
+          const quote = result?.indicators?.quote?.[0], times = result?.timestamp || [];
+          if (!quote || !times.length) throw new Error('目前沒有分 K 資料');
+          const bars = times.map((time, i) => ({ time, open: quote.open?.[i], high: quote.high?.[i], low: quote.low?.[i], close: quote.close?.[i], volume: quote.volume?.[i] })).filter(b => Number.isFinite(b.time) && Number.isFinite(b.open) && Number.isFinite(b.high) && Number.isFinite(b.low) && Number.isFinite(b.close) && Number.isFinite(b.volume) && b.volume >= 0 && b.high >= b.low);
+          if (!bars.length) throw new Error('目前沒有有效分 K 資料');
+          return Response.json({ symbol, source: 'Yahoo Finance', interval: '5m', range, requestedRange, bars }, { headers: { ...headers, 'Cache-Control': 'private, max-age=120' } });
+        } catch (error) { errorMessage = error.message || '分 K 載入失敗'; }
+      }
+      return Response.json({ error: errorMessage }, { status: 502, headers });
     }
     const asset = await env.ASSETS.fetch(request);
     const response = new Response(asset.body, asset);

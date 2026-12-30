@@ -229,9 +229,9 @@ function smcRender(stock, minuteBars = null) {
   if (!el) return;
   const daily = smcAnalyze(stock.bars, 'day'), weekly = smcAnalyze(smcWeekly(stock.bars), 'week');
   const analyses = [daily, weekly];
-  if (minuteBars) for (const n of [5, 15, 30, 60]) analyses.push(smcAnalyze(smcMinutes(minuteBars, n), String(n)));
+  if (minuteBars) for (const n of [5, 15, 30, 60]) analyses.push(smcAnalyze(smcDiagnosisCompleted(minuteBars, n), String(n)));
   const selected = analyses.find(a => a.period === smcZonePeriod);
-  if (!selected || selected.bars.length < 22) { el.innerHTML = '<p class="smc-zone-pending">此週期目前沒有足夠的 K 棒，無法確認結構與支撐壓力。</p>'; return; }
+  if (!selected || selected.bars.length < 22) { el.innerHTML = '<p class="smc-zone-pending">此週期完整 K 棒 '+(selected?.bars.length || 0)+' / 22 根，資料不足，無法確認結構與支撐壓力。</p>'; return; }
   const close = selected.bars.at(-1)?.close;
   if (!Number.isFinite(close)) { el.innerHTML = '<p>目前沒有足夠的 K 棒資料。</p>'; return; }
   const supports = smcNearest(selected.zones, close, 'support', 2), pressures = smcNearest(selected.zones, close, 'pressure', 1);
@@ -248,7 +248,7 @@ function smcRender(stock, minuteBars = null) {
   }).join('');
   const latestEvent = selected.events.at(-1);
   const signal = latestEvent && latestEvent.index >= selected.bars.length - 8 ? `${latestEvent.kind} ${latestEvent.direction}${latestEvent.kind === '掃低收回' && latestEvent.volumeConfirmed ? '（放量）' : ''} · ${selected.bars[latestEvent.index]?.date || smcStamp(selected.bars[latestEvent.index].time)}` : '近期無已確認結構訊號';
-  el.innerHTML = `<div class="smc-zone-metrics"><span>結構方向<strong>${selected.trend}</strong></span><span>最近支撐觀察帶<strong>${focusRange(supports[0])}</strong></span><span>最近壓力觀察帶<strong>${focusRange(pressures[0])}</strong></span><span>核心共振（不同週期價格重疊）<strong>${core ? fmt(core.low) + '–' + fmt(core.high) : '尚未形成'}</strong></span></div>${smcSvg(selected, displayed, core, atr)}<p class="smc-zone-signal">${signal}${selected.eq !== null ? ` · EQ ${fmt(selected.eq)} · ${close < selected.eq ? '折價區' : '溢價區'}` : ''}</p><details class="smc-zone-sources"><summary>查看完整結構區與失效紀錄（${rows.length} / ${allZones.length}）</summary><div class="smc-zone-table-wrap"><table><thead><tr><th>週期</th><th>來源</th><th>完整區</th><th>形成時間</th><th>回測</th><th>狀態</th><th>距現價</th></tr></thead><tbody>${sourceRows}</tbody></table></div></details><p class="smc-zone-note">實色窄帶是先觀察的價格；淡色虛線框是完整結構區。支撐看上緣先測、收盤跌破下緣才判失效；壓力看下緣先測、收盤站上上緣才判失效。觀察帶最多取半個 ATR，完整區及失效價保留原始計算。日 K／週 K 用盤後資料，分 K 用近五日 5 分 K 合成；波段點需右側 K 棒完成才確認。區間是規則估算，非實際委託單或交易建議。</p>`;
+  el.innerHTML = `<div class="smc-zone-metrics"><span>結構方向<strong>${selected.trend}</strong></span><span>最近支撐觀察帶<strong>${focusRange(supports[0])}</strong></span><span>最近壓力觀察帶<strong>${focusRange(pressures[0])}</strong></span><span>核心共振（不同週期價格重疊）<strong>${core ? fmt(core.low) + '–' + fmt(core.high) : '尚未形成'}</strong></span></div>${smcSvg(selected, displayed, core, atr)}<p class="smc-zone-signal">${signal}${selected.eq !== null ? ` · EQ ${fmt(selected.eq)} · ${close < selected.eq ? '折價區' : '溢價區'}` : ''}</p><details class="smc-zone-sources"><summary>查看完整結構區與失效紀錄（${rows.length} / ${allZones.length}）</summary><div class="smc-zone-table-wrap"><table><thead><tr><th>週期</th><th>來源</th><th>完整區</th><th>形成時間</th><th>回測</th><th>狀態</th><th>距現價</th></tr></thead><tbody>${sourceRows}</tbody></table></div></details><p class="smc-zone-note">實色窄帶是先觀察的價格；淡色虛線框是完整結構區。支撐看上緣先測、收盤跌破下緣才判失效；壓力看下緣先測、收盤站上上緣才判失效。觀察帶最多取半個 ATR，完整區及失效價保留原始計算。日 K／週 K 用盤後資料，分 K 優先使用近一個月 5 分 K 合成（來源不足時可能縮短）；波段點需右側 K 棒完成才確認。區間是規則估算，非實際委託單或交易建議。</p>`;
 }
 
 async function renderSmcZones(stock) {
@@ -280,12 +280,12 @@ async function smcLoadMinutes(stock) {
   if (cached && Date.now() - cached.loaded < 120000) return cached;
   if (smcMinutePending.has(key)) return smcMinutePending.get(key);
   const pending = (async () => {
-    const response = await fetch(`/api/intraday?code=${encodeURIComponent(stock.code)}&market=${encodeURIComponent(stock.market)}`, {credentials:'same-origin',signal:AbortSignal.timeout(20000)});
+    const response = await fetch(`/api/intraday?code=${encodeURIComponent(stock.code)}&market=${encodeURIComponent(stock.market)}&range=1mo`, {credentials:'same-origin',signal:AbortSignal.timeout(20000)});
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || '分 K 載入失敗');
     const bars=smcClean(body.bars || []).filter(b=>Number.isFinite(b.time)).sort((a,b)=>a.time-b.time);
     if(!bars.length)throw new Error('分 K 來源沒有有效資料');
-    const data={bars,loaded:Date.now(),source:body.source||'既有分 K 資料源'};
+    const data={bars,loaded:Date.now(),source:body.source||'既有分 K 資料源',range:body.range||null};
     smcMinuteCache.set(key,data);
     return data;
   })();
@@ -382,7 +382,7 @@ function smcDiagnosisModel(stock,raw,now=Date.now()){
   const rows=analyses.map(a=>({period:a.period,count:a.bars.length,trend:a.trend,
     support:smcNearest(a.zones,close,'support',1)[0]||null,
     pressure:smcNearest(a.zones,close,'pressure',1)[0]||null}));
-  return {close,dailyDate,minuteDate,minuteEnd:latest?.endTime||null,stale,hasMinutes:!!(latest&&!stale),rows,
+  return {close,dailyDate,minuteDate,minuteStart:completed.length?smcTaipeiDay(completed[0].time):null,minuteEnd:latest?.endTime||null,stale,hasMinutes:!!(latest&&!stale),rows,
     support:smcDiagnosisConfluence(intraday,close,'support'),
     pressure:smcDiagnosisConfluence(intraday,close,'pressure'),
     displaySupport:smcDiagnosisDisplay(intraday,higher,close,'support'),
