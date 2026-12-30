@@ -17,6 +17,30 @@
     }
     return {count,complete:false};
   }
+  // Report values are cumulative since January; trailing EPS using cumulative differences is approximate.
+  function financialMetrics(record,quoteDate){
+    const periods=record?.periods||{};
+    const keys=Object.keys(periods).filter(k=>/^\d{4}Q[1-4]$/.test(k)&&(!dateOK(quoteDate)||new Date(Date.UTC(Number(k.slice(0,4)),Number(k.at(-1))*3,0)).toISOString().slice(0,10)<=quoteDate)).sort();
+    const period=keys.at(-1);
+    if(!period)return null;
+    const y=Number(period.slice(0,4)),q=Number(period.at(-1));
+    const value=(year,quarter,i)=>{const n=periods[year+'Q'+quarter]?.[i];return finite(n)?n:null;};
+    const trailing=(year,i)=>{
+      const a=value(year,q,i);
+      if(q===4)return a;
+      const b=value(year-1,4,i),c=value(year-1,q,i);
+      return [a,b,c].every(finite)?a+b-c:null;
+    };
+    const eps=value(y,q,0),revenue=value(y,q,1),operating=value(y,q,2),net=value(y,q,3);
+    const ttmEps=trailing(y,0),priorTtmEps=trailing(y-1,0);
+    const ttmNet=trailing(y,3),priorTtmNet=trailing(y-1,3),priorNet=value(y-1,q,3);
+    let growthCurrent=ttmNet,growthPrior=priorTtmNet,growthBasis='近四季';
+    if(!finite(growthCurrent)||!finite(growthPrior)){growthCurrent=net;growthPrior=priorNet;growthBasis='本年累計年比';}
+    const growth=finite(growthCurrent)&&finite(growthPrior)&&growthPrior>0?(growthCurrent/growthPrior-1)*100:null;
+    const growthStatus=finite(growthCurrent)&&finite(growthPrior)?growthPrior<=0?(growthPrior===0?(growthCurrent>0?'由零轉盈':growthCurrent<0?'由零轉虧':'持平'):growthCurrent>0?'由虧轉盈':growthCurrent===growthPrior?'持平':growthCurrent>growthPrior?'虧損縮小':'虧損擴大'):growthCurrent<0?'由盈轉虧':null:null;
+    const margin=finite(revenue)&&revenue>0&&finite(operating)?operating/revenue*100:null;
+    return {period,eps,ttmEps,priorTtmEps,margin,growth,growthStatus,growthBasis,ttmApprox:q!==4};
+  }
   function assess(s,{revenue=null,weeks=[],institution=null,flow=null,groups=new Map(),valuation=null,relative=null}={}){
     const t=s.t||s.bars?.at(-1)||{},prev=s.prev||s.bars?.at(-2)||{},bars=s.bars||[];
     const ma=n=>{const v=bars.slice(-n).map(b=>b.close);return v.length===n&&v.every(validPrice)?average(v):null;};
@@ -51,10 +75,10 @@
     return {t,prev,ma5,ma10,ma20,ma60,threeLow,monthBias:bias(t.close,ma20),quarterBias:bias(t.close,ma60),
       score,known:s.known,missing:s.missing,holding,delta,holdings400,holdings1000,holdingTrend,week:w?.date,priorWeek:p?.date,
       daily,five,dayDate:institution?.date,fiveDates:flow?.dates,dayAligned,fiveAligned,revenue,streak:monthlyStreak(revenue),
-      membership,valuation:valuation||null,valuationAligned:!!exactVal,valuationDate:valuation?.date,relative:exactVal&&relative?.status==='ready'?relative:null,
+      membership,valuation:valuation||null,valuationAligned:!!exactVal,valuationDate:valuation?.date,relative:exactVal&&relative?.status==='ready'?relative:null,relativeReason:!exactVal?'估值與行情日期未對齊':relative?.reason||'同業比較資料不足',
       status,up,down,available:usable.length,signals,change:finite(s.change)?s.change:validPrice(t.close)&&validPrice(prev.close)?(t.close/prev.close-1)*100:null};
   }
-  window.stockDiagnosisModel={assess,monthlyStreak};
+  window.stockDiagnosisModel={assess,monthlyStreak,financialMetrics};
   const root=document.getElementById('stock-diagnosis');
   if(!root)return;
   const toggle=root.querySelector('#stock-diagnosis-toggle'),content=root.querySelector('#stock-diagnosis-content');
@@ -65,15 +89,24 @@
     toggle.textContent=expanded?'收合問診 ▴':'展開問診 ▾';
   });
   const form=root.querySelector('form'),input=root.querySelector('input'),out=root.querySelector('.sd-output');
-  let activeCode='',submitted='';
+  let activeCode='',submitted='',financialReport=null,financialStatus='idle';
+  function loadFinancials(){
+    if(!['idle','unavailable'].includes(financialStatus)||typeof fetch!=='function')return;
+    financialStatus='loading';
+    fetch('financial-data.json?v='+Date.now(),{credentials:'same-origin',cache:'no-store'})
+      .then(r=>{if(!r.ok)throw Error('financial data unavailable');return r.json();})
+      .then(d=>{if(d?.schema!==1||!d.stocks)throw Error('invalid financial snapshot');financialReport=d;financialStatus='ready';})
+      .catch(()=>{financialStatus='unavailable';})
+      .finally(()=>{if(submitted)search();});
+  }
   const text=x=>esc(x??'—');
   const number=(v,d=2)=>finite(v)?fmt(v,d):'待補';
   const tone=v=>!finite(v)?'sd-muted':v>0?'sd-up':v<0?'sd-down':'sd-neutral';
   const signed=(v,unit='',d=2)=>finite(v)?'<strong class="'+tone(v)+'">'+(v>0?'+':'')+number(v,d)+unit+'</strong>':'<span class="sd-muted">待補</span>';
   const mutedText=(value='待補')=>'<span class="sd-muted">'+text(value)+'</span>';
   const coloredNumber=(value,kind,unit='')=>validPrice(value)?'<strong class="sd-value '+kind+'">'+number(value)+text(unit)+'</strong>':mutedText();
-  const relativeValue=relative=>{
-    if(!relative)return mutedText();
+  const relativeValue=(relative,reason)=>{
+    if(!relative)return mutedText(reason||'同業比較資料不足');
     const kind=relative.level==='便宜'?'sd-valuation-cheap':relative.level==='昂貴'?'sd-valuation-expensive':relative.level==='合理價'?'sd-valuation-fair':'sd-muted';
     return '<strong class="sd-value '+kind+'">'+text(relative.level)+'</strong> · '+coloredNumber(relative.median,'sd-value-median',' 倍中位數');
   };
@@ -132,7 +165,21 @@
     const inst=tile('三大法人',fact(d.dayAligned?'今日淨買賣超':'最近法人日報',signed(d.daily,' 張',0))+fact('近 5 日淨買賣超',signed(d.five,' 張',0))+note((d.dayDate?'日報 '+d.dayDate:'日報待補')+(d.fiveDates?.length?' · 近5日 '+d.fiveDates.at(-1)+' → '+d.fiveDates[0]:'')+((d.dayDate&&!d.dayAligned)||(d.fiveDates?.length&&!d.fiveAligned)?' · 與最新行情未對齊，未列入問診判斷':'')+'；外資、投信、自營商合計。'));
     const rev=tile('營收成長',fact('年增率',signed(r?.yoy,'%'))+fact('月增率',signed(r?.mom,'%'))+fact('累計年增',signed(r?.ytd_yoy,'%'))+fact('連續年增為正',d.streak===null?'待補':(d.streak.complete?'':'至少 ')+d.streak.count+' 個月')+note(r?.month?'營收月份 '+r.month+' · 公開資訊觀測站':'尚無月營收資料'));
     const group=tile('族群與型態',fact('官方產業',text(s.industry||'未分類'))+'<div class="sd-tags">'+(d.membership.length?d.membership.map(g=>'<span>'+text(g)+'</span>').join(''):'<span class="sd-muted">目前未列入細分族群</span>')+'</div><small class="sd-note">現有型態候選</small><div class="sd-tags">'+(patterns.length?patterns.map(p=>'<span>'+text(p)+'</span>').join(''):'<span class="sd-muted">未出現既有型態候選</span>')+'</div>');
-    const val=tile('估值與獲利',fact('官方本益比',coloredNumber(v?.pe,'sd-value-pe',' 倍'))+fact('官方股價淨值比',coloredNumber(v?.pb,'sd-value-pb',' 倍'))+fact('產業相對估值',relativeValue(relative))+fact('近四季 EPS／前四季',mutedText('財報待接入'))+fact('獲利成長／營益率',mutedText('財報待接入'))+fact('預估本益比',mutedText('未提供預測資料'))+note(v?'估值日 '+v.date+'；非預估 PE。'+(d.valuationAligned?'':' 與行情不同，暫不做同業比較。'):'官方估值尚未齊'));
+    const finRecord=financialReport?.stocks?.[s.code];
+    const fin=financialMetrics(finRecord&&finRecord.market===s.market?finRecord:null,d.t.date);
+    const finMissing=financialStatus==='loading'?'載入季報中':financialStatus==='ready'?'尚無已驗證季報':'財報暫未取得';
+    const epsValue=n=>finite(n)?signed(n,' 元'):mutedText('歷史季報不足');
+    const ttmKnown=finite(fin?.ttmEps);
+    const peValue=finite(v?.pe)&&v.pe>0?coloredNumber(v.pe,'sd-value-pe',' 倍'):mutedText(v?(ttmKnown&&fin.ttmEps<=0?'近四季估算非正，不適用':'官方未公布／不適用'):'官方估值尚未取得');
+    const ttmPe=ttmKnown&&fin.ttmEps>0&&validPrice(d.t.close)?coloredNumber(d.t.close/fin.ttmEps,'sd-value-pe',' 倍'):mutedText(ttmKnown?'近四季 EPS 非正，不適用':'歷史季報不足');
+    const growthValue=finite(fin?.growth)?signed(fin.growth,'%')+(fin.growthStatus?' · '+text(fin.growthStatus):''):fin?.growthStatus?'<strong class="'+(fin.growthStatus==='由虧轉盈'||fin.growthStatus==='由零轉盈'||fin.growthStatus==='虧損縮小'?'sd-up':(fin.growthStatus==='虧損擴大'||fin.growthStatus==='由零轉虧')?'sd-down':'sd-neutral')+'">'+text(fin.growthStatus)+'</strong>':mutedText(fin?'歷史同期不足':finMissing);
+    const val=tile('估值與獲利',fact('官方本益比',peValue)+fact('官方股價淨值比',v?coloredNumber(v.pb,'sd-value-pb',' 倍'):mutedText('官方估值尚未取得'))+fact('產業相對估值',relativeValue(relative,d.relativeReason))+
+      fact('本年累計 EPS',fin?epsValue(fin.eps):mutedText(finMissing))+
+      fact('近四季 EPS'+(fin?.ttmApprox?'（估算）':''),fin?epsValue(fin.ttmEps):mutedText(finMissing))+
+      fact('前四季 EPS'+(fin?.ttmApprox?'（估算）':''),fin?epsValue(fin.priorTtmEps):mutedText(finMissing))+
+      fact('獲利成長'+(fin?' · '+fin.growthBasis:''),growthValue)+
+      fact('本年累計營益率',finite(fin?.margin)?signed(fin.margin,'%'):mutedText(fin?'不適用／未公布':finMissing))+
+      fact('近四季推算本益比',ttmPe)+note((v?'官方估值日 '+v.date+(d.valuationAligned?'':'（與行情不同，暫不做同業比較）'):'官方估值尚未齊')+'；'+(fin?'財報截至 '+fin.period+'，來源：證交所／櫃買中心官方累計財報。非年度末四季 EPS 以累計差額估算，股本變動可能有差異。':'財報來源：證交所／櫃買中心。')+' 推算 PE 為歷史獲利口徑，非預估本益比。上櫃歷史未驗證時僅顯示當期。'));
     const defense=tile('價格參考線',fact('5 日線',coloredNumber(d.ma5,'sd-value-ma5'))+fact('10 日線',coloredNumber(d.ma10,'sd-value-ma10'))+fact('月線（20 日）',coloredNumber(d.ma20,'sd-value-ma20'))+fact('季線（60 日）',coloredNumber(d.ma60,'sd-value-ma60'))+fact('近三根日 K 低點',coloredNumber(d.threeLow,'sd-value-low3'))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
     const smcTile=tile('SMC 支撐壓力（含共振）','<div class="sd-smc-content"></div>',true);
     out.innerHTML=summary+'<div class="sd-grid">'+status+maTile+holdings+inst+rev+group+val+defense+smcTile+'</div>';
@@ -149,7 +196,7 @@
     out.innerHTML=matches.length?'<p>找到 '+matches.length+' 檔，請選擇'+(matches.length>30?'（前 30 檔）':'')+'：</p><div class="sd-results">'+matches.slice(0,30).map(s=>'<button class="ghost" type="button" data-sd-code="'+text(s.code)+'">'+text(s.code)+' '+text(s.name)+'</button>').join('')+'</div>':'<p class="sd-empty">找不到此股票，請確認代號或名稱。</p>';
     out.querySelectorAll('[data-sd-code]').forEach(b=>b.addEventListener('click',()=>{activeCode=b.dataset.sdCode;search();}));
   }
-  form.addEventListener('submit',e=>{e.preventDefault();submitted=input.value.trim();activeCode='';if(submitted)search();else out.innerHTML='<p class="sd-empty">請輸入股票代號或名稱。</p>';});
+  form.addEventListener('submit',e=>{e.preventDefault();submitted=input.value.trim();activeCode='';if(submitted){loadFinancials();search();}else out.innerHTML='<p class="sd-empty">請輸入股票代號或名稱。</p>';});
   for(const event of ['stock-data-ready','cb-chip-data-ready','stock-valuation-ready','stock-revenue-ready'])window.addEventListener(event,()=>{if(submitted)search();});
 })();
 

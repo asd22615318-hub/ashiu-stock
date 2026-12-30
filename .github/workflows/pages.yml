@@ -8,6 +8,8 @@ on:
       - publish_snapshots.py
       - market_data.py
       - valuation_data.cjs
+      - financial_data.py
+      - test-financial-diagnosis.cjs
       - convertible_data.py
       - cb_daily.py
       - institutional_data.py
@@ -43,11 +45,17 @@ jobs:
       - name: Verify revenue radar 2.0
         run: |
           node test-revenue-v2.cjs
+          node test-financial-diagnosis.cjs
           python -m unittest test_revenue_data.py
       - name: Refresh quotes before auxiliary reports
         run: python refresh_quotes.py
       - name: Publish latest quotes immediately
         run: python publish_snapshots.py seed.json.gz taiwan-sentiment-seed.json
+      - name: Update official quarterly financials (retain last snapshot on failure)
+        continue-on-error: true
+        run: |
+          python -m pip install xlrd==2.0.2
+          python financial_data.py
       - name: Update official reports and preserve history
         env:
           ASHIU_SKIP_CB_DAILY: '1'
@@ -67,7 +75,7 @@ jobs:
           Copy-Item -LiteralPath dist/regulatory-data.json -Destination regulatory-seed.json
           Copy-Item -LiteralPath dist/revenue-data.json -Destination revenue-seed.json
           Copy-Item -LiteralPath dist/convertible-data.json -Destination convertible-seed.json
-          python publish_snapshots.py seed.json.gz valuation-seed.json institutional-seed.json ownership-seed.json broker-seed.json taiwan-sentiment-seed.json cb-chip-seed.json regulatory-seed.json revenue-seed.json convertible-seed.json etf-seed.json prison-seed.json
+          python publish_snapshots.py seed.json.gz financial-seed.json.gz valuation-seed.json institutional-seed.json ownership-seed.json broker-seed.json taiwan-sentiment-seed.json cb-chip-seed.json regulatory-seed.json revenue-seed.json convertible-seed.json etf-seed.json prison-seed.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   disposal:

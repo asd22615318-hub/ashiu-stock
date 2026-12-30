@@ -18,7 +18,7 @@ for(const kind of ['ma5','ma10','ma20','ma60','low3','pe','pb','median']){
  assert.ok(css.includes('.sd-value-'+kind),kind);
 }
 assert.ok(rendered.includes('sd-valuation-fair">合理價'));
-assert.ok(rendered.includes('sd-muted">財報待接入'));
+assert.ok(rendered.includes('sd-muted">財報暫未取得'));
 ctx.valuationSnapshot={stocks:{'0000':{date:'2026-12-30',pe:0,pb:null}}};ctx.valuationAssessment=()=>null;stock.bars=[];
 submit({preventDefault(){}});
 assert.ok(!out.innerHTML.includes('class="sd-value sd-value-pe"'));

@@ -18,6 +18,14 @@ def market_dates(content):
 
 
 def can_replace(name,current,candidate):
+    if name=='financial-seed.json.gz':
+        old=json.loads(gzip.decompress(current))
+        new=json.loads(gzip.decompress(candidate))
+        return all(new.get('latest_reports',{}).get(market,{}).get('date','')>=report.get('date','') for market,report in old.get('latest_reports',{}).items()) and set(old.get('historical_reports',{}))<=set(new.get('historical_reports',{}))
+    if name=='valuation-seed.json':
+        old=json.loads(current).get('stocks',{})
+        new=json.loads(candidate).get('stocks',{})
+        return all(new.get(code,{}).get('date','')>=row.get('date','') for code,row in old.items())
     if name=='overnight-seed.json':
         return json.loads(candidate).get('date','')>=json.loads(current).get('date','')
     if name=='seed.json.gz':

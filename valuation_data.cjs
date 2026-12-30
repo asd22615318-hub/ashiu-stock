@@ -25,37 +25,38 @@ async function fetchJson(url) {
   return response.json();
 }
 async function main() {
-  const [listedOpenApi, otc] = await Promise.all([fetchJson(sources.listed), fetchJson(sources.otc)]);
-  let listed=listedOpenApi;
-  try {
-    const taiwanDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).replace(/\D/g,'');
-    const daily=await fetchJson(`${sources.listedDaily}?date=${taiwanDay}&selectType=ALL&response=json`);
-    if(daily.stat==='OK'&&Array.isArray(daily.data)&&daily.data.length>900&&date(daily.date)>date(listedOpenApi[0]?.Date)){
-      const fields=daily.fields;
-      listed=daily.data.map(values=>{const row=Object.fromEntries(fields.map((field,index)=>[field,values[index]]));return {Date:daily.date,Code:row['證券代號'],Name:row['證券名稱'],PEratio:row['本益比'],PBratio:row['股價淨值比']};});
+  const target = path.join(root, 'valuation-seed.json');
+  const previous = fs.existsSync(target) ? JSON.parse(fs.readFileSync(target, 'utf8')) : {};
+  const stocks = {...previous.stocks};
+  const taiwanDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).replace(/\D/g,'');
+  const [listedResult,otcResult,dailyResult] = await Promise.allSettled([fetchJson(sources.listed),fetchJson(sources.otc),fetchJson(`${sources.listedDaily}?date=${taiwanDay}&selectType=ALL&response=json`)]);
+  let listed=listedResult.status==='fulfilled'?listedResult.value:null;
+  const daily=dailyResult.status==='fulfilled'?dailyResult.value:null;
+  if(daily?.stat==='OK'&&Array.isArray(daily.data)&&daily.data.length>900&&Array.isArray(daily.fields)&&(!Array.isArray(listed)||date(daily.date)>=date(listed[0]?.Date))){
+    const fields=daily.fields;
+    listed=daily.data.map(values=>{const row=Object.fromEntries(fields.map((field,index)=>[field,values[index]]));return {Date:daily.date,Code:row['證券代號'],Name:row['證券名稱'],PEratio:row['本益比'],PBratio:row['股價淨值比']};});
+  }
+  const otc=otcResult.status==='fulfilled'?otcResult.value:null;
+  let changed=0;
+  for(const [market,rows,min] of [['上市',listed,900],['上櫃',otc,700]]){
+    if(!Array.isArray(rows)||rows.length<min){console.warn(`${market} 官方估值暫缺，保留既有資料日`);continue;}
+    const normalized={};
+    for(const row of rows){
+      const code=String(market==='上市'?row.Code:row.SecuritiesCompanyCode??'').trim(),day=date(row.Date);
+      if(!/^\d{4}$/.test(code)||!day)continue;
+      normalized[code]={market,date:day,pe:number(market==='上市'?row.PEratio:row.PriceEarningRatio),pb:number(market==='上市'?row.PBratio:row.PriceBookRatio)};
     }
-  } catch(error) { console.warn('TWSE dated report unavailable; using OpenAPI:',error.message); }
-  if (!Array.isArray(listed) || listed.length < 900 || !Array.isArray(otc) || otc.length < 700) throw Error('Official valuation feed is incomplete');
-  const stocks = {};
-  for (const [market, rows] of [['上市', listed], ['上櫃', otc]]) {
-    for (const row of rows) {
-      const code = String(market === '上市' ? row.Code : row.SecuritiesCompanyCode ?? '').trim();
-      const day = date(row.Date);
-      if (!/^\d{4}$/.test(code) || !day) continue;
-      stocks[code] = {
-        market,
-        date: day,
-        pe: number(market === '上市' ? row.PEratio : row.PriceEarningRatio),
-        pb: number(market === '上市' ? row.PBratio : row.PriceBookRatio),
-      };
+    if(Object.keys(normalized).length<min){console.warn(`${market} 官方估值筆數不足`);continue;}
+    for(const [code,row] of Object.entries(normalized)){
+      if(stocks[code]?.date>row.date)continue;
+      stocks[code]=row;changed++;
     }
   }
-  if (Object.keys(stocks).length < 1600) throw Error('Official valuation feed has too few valid stocks');
-  const output = {updated_at: new Date().toISOString(), sources, stocks};
-  const target = path.join(root, 'valuation-seed.json');
-  const temporary = target + '.tmp';
-  fs.writeFileSync(temporary, JSON.stringify(output));
-  fs.renameSync(temporary, target);
-  console.log(`Saved ${Object.keys(stocks).length} official valuation records`);
+  if(Object.keys(stocks).length<1600)throw Error('Official valuation feed has too few valid stocks');
+  if(!changed){console.warn('No newer official valuation reports; retained previous snapshot');return;}
+  const temporary=target+'.tmp';
+  fs.writeFileSync(temporary,JSON.stringify({updated_at:new Date().toISOString(),sources,stocks}));
+  fs.renameSync(temporary,target);
+  console.log(`Saved ${changed} refreshed official valuation records; retained ${Object.keys(stocks).length} total`);
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().catch(error=>{console.error(error);process.exitCode=1;});
