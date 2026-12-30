@@ -70,6 +70,13 @@
   const number=(v,d=2)=>finite(v)?fmt(v,d):'待補';
   const tone=v=>!finite(v)?'sd-muted':v>0?'sd-up':v<0?'sd-down':'sd-neutral';
   const signed=(v,unit='',d=2)=>finite(v)?'<strong class="'+tone(v)+'">'+(v>0?'+':'')+number(v,d)+unit+'</strong>':'<span class="sd-muted">待補</span>';
+  const mutedText=(value='待補')=>'<span class="sd-muted">'+text(value)+'</span>';
+  const coloredNumber=(value,kind,unit='')=>validPrice(value)?'<strong class="sd-value '+kind+'">'+number(value)+text(unit)+'</strong>':mutedText();
+  const relativeValue=relative=>{
+    if(!relative)return mutedText();
+    const kind=relative.level==='便宜'?'sd-valuation-cheap':relative.level==='昂貴'?'sd-valuation-expensive':relative.level==='合理價'?'sd-valuation-fair':'sd-muted';
+    return '<strong class="sd-value '+kind+'">'+text(relative.level)+'</strong> · '+coloredNumber(relative.median,'sd-value-median',' 倍中位數');
+  };
   const fact=(label,html)=>'<div class="sd-fact"><span>'+text(label)+'</span><b>'+html+'</b></div>';
   const tile=(title,html,wide=false)=>'<article class="sd-tile'+(wide?' sd-wide':'')+'"><h3>'+text(title)+'</h3>'+html+'</article>';
   const note=s=>'<small class="sd-note">'+text(s)+'</small>';
@@ -125,8 +132,8 @@
     const inst=tile('三大法人',fact(d.dayAligned?'今日淨買賣超':'最近法人日報',signed(d.daily,' 張',0))+fact('近 5 日淨買賣超',signed(d.five,' 張',0))+note((d.dayDate?'日報 '+d.dayDate:'日報待補')+(d.fiveDates?.length?' · 近5日 '+d.fiveDates.at(-1)+' → '+d.fiveDates[0]:'')+((d.dayDate&&!d.dayAligned)||(d.fiveDates?.length&&!d.fiveAligned)?' · 與最新行情未對齊，未列入問診判斷':'')+'；外資、投信、自營商合計。'));
     const rev=tile('營收成長',fact('年增率',signed(r?.yoy,'%'))+fact('月增率',signed(r?.mom,'%'))+fact('累計年增',signed(r?.ytd_yoy,'%'))+fact('連續年增為正',d.streak===null?'待補':(d.streak.complete?'':'至少 ')+d.streak.count+' 個月')+note(r?.month?'營收月份 '+r.month+' · 公開資訊觀測站':'尚無月營收資料'));
     const group=tile('族群與型態',fact('官方產業',text(s.industry||'未分類'))+'<div class="sd-tags">'+(d.membership.length?d.membership.map(g=>'<span>'+text(g)+'</span>').join(''):'<span class="sd-muted">目前未列入細分族群</span>')+'</div><small class="sd-note">現有型態候選</small><div class="sd-tags">'+(patterns.length?patterns.map(p=>'<span>'+text(p)+'</span>').join(''):'<span class="sd-muted">未出現既有型態候選</span>')+'</div>');
-    const val=tile('估值與獲利',fact('官方本益比',finite(v?.pe)&&v.pe>0?number(v.pe)+' 倍':'待補')+fact('官方股價淨值比',finite(v?.pb)&&v.pb>0?number(v.pb)+' 倍':'待補')+fact('產業相對估值',relative?text(relative.level)+' · '+number(relative.median)+' 倍中位數':'待補')+fact('近四季 EPS／前四季','財報待接入')+fact('獲利成長／營益率','財報待接入')+fact('預估本益比','未提供預測資料')+note(v?'估值日 '+v.date+'；非預估 PE。'+(d.valuationAligned?'':' 與行情不同，暫不做同業比較。'):'官方估值尚未齊'));
-    const defense=tile('價格參考線',fact('5 日線',number(d.ma5))+fact('10 日線',number(d.ma10))+fact('月線（20 日）',number(d.ma20))+fact('季線（60 日）',number(d.ma60))+fact('近三根日 K 低點',number(d.threeLow))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
+    const val=tile('估值與獲利',fact('官方本益比',coloredNumber(v?.pe,'sd-value-pe',' 倍'))+fact('官方股價淨值比',coloredNumber(v?.pb,'sd-value-pb',' 倍'))+fact('產業相對估值',relativeValue(relative))+fact('近四季 EPS／前四季',mutedText('財報待接入'))+fact('獲利成長／營益率',mutedText('財報待接入'))+fact('預估本益比',mutedText('未提供預測資料'))+note(v?'估值日 '+v.date+'；非預估 PE。'+(d.valuationAligned?'':' 與行情不同，暫不做同業比較。'):'官方估值尚未齊'));
+    const defense=tile('價格參考線',fact('5 日線',coloredNumber(d.ma5,'sd-value-ma5'))+fact('10 日線',coloredNumber(d.ma10,'sd-value-ma10'))+fact('月線（20 日）',coloredNumber(d.ma20,'sd-value-ma20'))+fact('季線（60 日）',coloredNumber(d.ma60,'sd-value-ma60'))+fact('近三根日 K 低點',coloredNumber(d.threeLow,'sd-value-low3'))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
     const smcTile=tile('SMC 支撐壓力（含共振）','<div class="sd-smc-content"></div>',true);
     out.innerHTML=summary+'<div class="sd-grid">'+status+maTile+holdings+inst+rev+group+val+defense+smcTile+'</div>';
     renderDiagnosisSmc(s,out.querySelector('.sd-smc-content'));

@@ -71,3 +71,15 @@
 body:has(#page-return:not([hidden])) .observation-top,body:has(#page-return:not([hidden])) .cb-watch-return{bottom:calc(max(18px,calc(env(safe-area-inset-bottom,0px) + 12px)) + 54px)}
 .detail-modal:not([open]) .detail-return{display:none}
 .detail-modal .detail-return{right:max(14px,calc((100vw - 1180px)/2 + 14px),calc(env(safe-area-inset-right,0px) + 10px));bottom:max(18px,calc(env(safe-area-inset-bottom,0px) + 12px))}
+
+/* Indicator-specific colors: distinguish values, not trading signals. */
+#stock-diagnosis .sd-value{font-weight:800;font-variant-numeric:tabular-nums}
+#stock-diagnosis .sd-value-ma5,#stock-diagnosis .sd-value-pe{color:#ffdc82}
+#stock-diagnosis .sd-value-ma10{color:#ffb17c}
+#stock-diagnosis .sd-value-ma20{color:#fca6d1}
+#stock-diagnosis .sd-value-ma60,#stock-diagnosis .sd-value-pb{color:#90cdfa}
+#stock-diagnosis .sd-value-low3{color:#71dfce}
+#stock-diagnosis .sd-value-median{color:#d6b9ff}
+#stock-diagnosis .sd-valuation-cheap{color:#77e7c2}
+#stock-diagnosis .sd-valuation-fair{color:#f5d875}
+#stock-diagnosis .sd-valuation-expensive{color:#ffaf93}
