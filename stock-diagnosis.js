@@ -200,29 +200,67 @@
   for(const event of ['stock-data-ready','cb-chip-data-ready','stock-valuation-ready','stock-revenue-ready'])window.addEventListener(event,()=>{if(submitted)search();});
 })();
 
-/* Return to the stock diagnosis search, or close the detail modal without resetting filters. */
+/* One floating return: select the open row currently under the viewport, not a fixed page. */
 (() => {
   const button=document.getElementById('page-return');
   if(!button)return;
-  const dialog=document.getElementById('detail-modal');
   const detailReturn=document.getElementById('detail-return');
-  const diagnosis=document.getElementById('stock-diagnosis');
-  const screen=document.getElementById('screen');
-  const toggle=document.getElementById('stock-diagnosis-toggle');
-  const update=()=>{button.hidden=!diagnosis||(screen?.hidden?window.scrollY<180:diagnosis.getBoundingClientRect().top>=-40);};
+  const dialog=document.getElementById('detail-modal');
+  const selector='main section:not(.heading):not(#screen), main .rv2-panel, main details[open]';
+  const preferredTop=56, showAfter=40;
+  let frame=0, target=null;
+  const activeRow=()=>{
+    const rows=document.querySelectorAll(selector);
+    let best=null;
+    for(const row of rows){
+      // Hidden tabs, closed ancestor accordions and empty wrappers must not capture return.
+      if(row.closest('[hidden]')||row.closest('details:not([open])'))continue;
+      const rect=row.getBoundingClientRect();
+      if(rect.width<=0||rect.height<=0||rect.top>preferredTop||rect.bottom<=preferredTop)continue;
+      if(!best||best.row.contains(row)||(!row.contains(best.row)&&rect.top>best.rect.top))
+        best={row,rect};
+    }
+    // Across small gaps between rows, only return to a row still on screen.
+    if(!best){
+      for(const row of rows){
+        if(row.closest('[hidden]')||row.closest('details:not([open])'))continue;
+        const rect=row.getBoundingClientRect();
+        if(rect.width<=0||rect.height<=0||rect.top>0||rect.bottom<=0)continue;
+        if(!best||best.row.contains(row)||(!row.contains(best.row)&&rect.top>best.rect.top))
+          best={row,rect};
+      }
+    }
+    return best;
+  };
+  function update(){
+    frame=0;
+    const current=document.querySelector('dialog[open]')?null:activeRow();
+    target=current&&current.rect.top<-showAfter?current.row:null;
+    button.hidden=!target;
+  }
+  function schedule(){
+    if(!frame)frame=window.requestAnimationFrame(update);
+  }
   button.addEventListener('click',()=>{
-    if(!diagnosis)return;
-    if(screen?.hidden)document.querySelector('.nav[data-view="screen"]')?.click();
-    if(toggle?.getAttribute('aria-expanded')!=='true')toggle?.click();
+    // Recalculate at click time: tabs or sections may have rerendered since the last scroll.
+    update();
+    if(!target)return;
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    diagnosis.scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});
+    target.scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});
   });
   detailReturn?.addEventListener('click',()=>{
-    if(dialog?.open)dialog.close(); // Existing close handler restores scroll position and focus.
+    if(dialog?.open)dialog.close(); // Existing detail close restores the invoking list and filters.
   });
-  window.addEventListener('scroll',update,{passive:true});
-  window.addEventListener('resize',update);
-  dialog?.addEventListener('close',update);
-  document.querySelectorAll('.nav[data-view]').forEach(nav=>nav.addEventListener('click',update));
+  window.addEventListener('scroll',schedule,{passive:true});
+  window.addEventListener('resize',schedule);
+  document.addEventListener('toggle',schedule,true);
+  document.addEventListener('click',schedule);
+  document.addEventListener('close',schedule,true);
+  // Dynamic radar results and disclosure panels can change height without any scroll event.
+  const main=document.querySelector('main');
+  if(main&&typeof MutationObserver==='function'){
+    const observer=new MutationObserver(schedule);
+    observer.observe(main,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','open','aria-expanded']});
+  }
   update();
 })();

@@ -1,28 +1,36 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const events={},handler={};
+const events={},handler={},documentEvents={};
 const button={hidden:true,addEventListener:(k,fn)=>handler[k]=fn};
 const detail={addEventListener:(k,fn)=>handler['detail-'+k]=fn};
-let closed=0,scroll=null,rectTop=300,opened=0,switched=0,expanded=false;
-const screen={hidden:false};
-const dialog={open:true,close(){this.open=false;closed++},addEventListener:(k,fn)=>handler['dialog-'+k]=fn};
-const toggle={getAttribute:()=>String(expanded),click(){expanded=true;opened++}};
-const diagnosis={getBoundingClientRect:()=>({top:rectTop}),scrollIntoView:opts=>scroll=opts};
-const nav={click(){screen.hidden=false;switched++},addEventListener:(k,fn)=>handler['nav-'+k]=fn};
-const window={scrollY:0,addEventListener:(k,fn)=>events[k]=fn,matchMedia:()=>({matches:false})};
-let diagnosisReads=0;
-const document={getElementById:id=>id==='stock-diagnosis'?(++diagnosisReads===1?null:diagnosis):({'page-return':button,'detail-modal':dialog,'detail-return':detail,'screen':screen,'stock-diagnosis-toggle':toggle}[id]||null),querySelector:()=>nav,querySelectorAll:()=>[nav]};
+let closed=0,scroll=null,modalOpen=false,queued=null,nextFrame=0;
+const dialog={open:false,close(){this.open=false;closed++}};
+const mk=(name,top,bottom,parent=null)=>({
+ name,top,bottom,parent,hidden:false,closed:false,
+ closest(sel){for(let n=this;n;n=n.parent){if(sel==='[hidden]'&&n.hidden)return n;if(sel==='details:not([open])'&&n.closed)return n;}return null;},
+ contains(other){for(let n=other;n;n=n.parent)if(n===this)return true;return false;},
+ getBoundingClientRect(){return {top:this.top,bottom:this.bottom,width:320,height:this.bottom-this.top};},
+ scrollIntoView(opts){scroll={name:this.name,...opts};}
+});
+const diagnosis=mk('股票問診',300,1000),heat=mk('熱度圖',1000,1800),ownership=mk('集保',1800,2900),revenue=mk('營收雷達',0,1600),rv2=mk('營收2.0',200,1200,revenue),theme=mk('族群明細',400,900,rv2);
+let rows=[diagnosis,heat,ownership];
+const window={requestAnimationFrame:fn=>{queued=fn;return ++nextFrame;},addEventListener:(k,fn)=>events[k]=fn,matchMedia:()=>({matches:false})};
+const document={getElementById:id=>({'page-return':button,'detail-modal':dialog,'detail-return':detail}[id]||null),querySelector:sel=>sel==='dialog[open]'&&modalOpen?dialog:null,querySelectorAll:()=>rows,addEventListener:(k,fn)=>documentEvents[k]=fn};
 vm.runInNewContext(fs.readFileSync('stock-diagnosis.js','utf8'),{window,document});
+function update(){events.scroll();const fn=queued;queued=null;fn?.();}
 assert.equal(button.hidden,true);
-window.scrollY=400;rectTop=-100;events.scroll();assert.equal(button.hidden,false);
-handler.click();assert.equal(scroll.block,'start');assert.equal(scroll.behavior,'smooth');assert.equal(opened,1);
-window.matchMedia=()=>({matches:true});handler.click();assert.equal(scroll.behavior,'instant');assert.equal(opened,1);
-screen.hidden=true;window.scrollY=400;handler['nav-click']();assert.equal(button.hidden,false);handler.click();assert.equal(switched,1);assert.equal(screen.hidden,false);
-handler['detail-click']();assert.equal(closed,1);handler['detail-click']();assert.equal(closed,1);
-rectTop=12;events.scroll();assert.equal(button.hidden,true);
+diagnosis.top=-220;diagnosis.bottom=480;heat.top=480;heat.bottom=1280;update();assert.equal(button.hidden,false);handler.click();assert.equal(scroll.name,'股票問診');assert.equal(scroll.behavior,'smooth');
+diagnosis.top=-900;diagnosis.bottom=-200;heat.top=-180;heat.bottom=620;ownership.top=630;ownership.bottom=1500;update();handler.click();assert.equal(scroll.name,'熱度圖');
+heat.top=-900;heat.bottom=-100;ownership.top=-90;ownership.bottom=900;update();handler.click();assert.equal(scroll.name,'集保');
+rows=[diagnosis,heat,ownership,revenue,rv2,theme];diagnosis.hidden=heat.hidden=ownership.hidden=true;
+revenue.top=-600;revenue.bottom=1000;rv2.top=-400;rv2.bottom=600;theme.top=-200;theme.bottom=300;update();handler.click();assert.equal(scroll.name,'族群明細');
+theme.closed=true;update();handler.click();assert.equal(scroll.name,'營收2.0');
+rv2.top=12;rv2.bottom=950;update();assert.equal(button.hidden,true);
+rv2.top=-120;update();window.matchMedia=()=>({matches:true});handler.click();assert.equal(scroll.behavior,'instant');assert.equal(scroll.name,'營收2.0');
+modalOpen=true;dialog.open=true;update();assert.equal(button.hidden,true);handler['detail-click']();assert.equal(closed,1);
+modalOpen=false;rows=[];update();assert.equal(button.hidden,true);
 const html=fs.readFileSync('index.html','utf8'),css=fs.readFileSync('stock-diagnosis.css','utf8');
-assert.ok(html.includes('aria-label="返回股票問診" title="返回股票問診" hidden>返回'));
+assert.ok(html.includes('aria-label="返回目前區塊上方" title="返回目前區塊上方" hidden>返回'));
 assert.ok(!html.includes('返回頂端'));
 assert.ok(html.indexOf('id="page-return"')<html.indexOf('id="detail-modal"'));
-assert.ok(html.indexOf('id="detail-return"')<html.indexOf('</dialog>'));
 assert.ok(css.includes('scroll-margin-top:12px')&&css.includes('safe-area-inset-bottom'));
-console.log('Return to diagnosis, open search, switch view, reduced-motion, dialog close and label passed.');
+console.log('Section-local return, nested accordion, hidden rows, modal and reduced-motion passed.');
