@@ -50,6 +50,13 @@
   window.stockDiagnosisModel={assess,monthlyStreak};
   const root=document.getElementById('stock-diagnosis');
   if(!root)return;
+  const toggle=root.querySelector('#stock-diagnosis-toggle'),content=root.querySelector('#stock-diagnosis-content');
+  if(toggle&&content)toggle.addEventListener('click',()=>{
+    const expanded=toggle.getAttribute('aria-expanded')!=='true';
+    content.hidden=!expanded;
+    toggle.setAttribute('aria-expanded',String(expanded));
+    toggle.textContent=expanded?'收合問診 ▴':'展開問診 ▾';
+  });
   const form=root.querySelector('form'),input=root.querySelector('input'),out=root.querySelector('.sd-output');
   let activeCode='',submitted='';
   const text=x=>esc(x??'—');
