@@ -345,6 +345,28 @@ function smcDiagnosisConfluence(models,close,side,limit=3){
   }
   return result;
 }
+// Keep confirmed confluence first; fill remaining slots with individual valid zones.
+function smcDiagnosisDisplay(intraday,higher,close,side,limit=3){
+  if(!Number.isFinite(close)||close<=0||limit<=0)return [];
+  const result=smcDiagnosisConfluence(intraday,close,side,limit);
+  const overlaps=(a,b)=>Math.max(a.low,b.low)<=Math.min(a.high,b.high);
+  const candidates=models=>models.flatMap(m=>m.zones||[]).filter(z=>
+    z.status==='有效'&&z.side===side&&Number.isFinite(z.low)&&Number.isFinite(z.high)&&
+    z.low>0&&z.low<=z.high&&(side==='support'?z.low<=close:z.high>=close))
+    .map(z=>({low:z.low,high:z.high,periods:[String(z.period)],sources:[z],
+      distance:(side==='support'?Math.max(0,close-z.high):Math.max(0,z.low-close))/close*100}))
+    .sort((a,b)=>a.distance-b.distance||(a.high-a.low)-(b.high-b.low)||
+      (b.sources[0].created||0)-(a.sources[0].created||0));
+  const minutes=candidates(intraday);
+  // Daily/weekly are fallback references, never counted as intraday confluence.
+  const singles=minutes.length?minutes:candidates(higher);
+  for(const zone of singles){
+    if(result.length>=limit)break;
+    if(result.some(other=>overlaps(other,zone)))continue;
+    result.push(zone);
+  }
+  return result;
+}
 function smcDiagnosisModel(stock,raw,now=Date.now()){
   const daily=stock.bars||[],dailyDate=daily.at(-1)?.date||'',dailyClose=daily.at(-1)?.close;
   const completed=smcDiagnosisCompleted(raw,5,now),latest=completed.at(-1);
@@ -355,11 +377,14 @@ function smcDiagnosisModel(stock,raw,now=Date.now()){
     return smcAnalyze(bars,period);
   }):[];
   const close=latest&&!stale?latest.close:dailyClose;
-  const analyses=[smcAnalyze(daily,'day'),smcAnalyze(smcWeekly(daily),'week'),...intraday];
+  const higher=[smcAnalyze(daily,'day'),smcAnalyze(smcWeekly(daily),'week')];
+  const analyses=[...higher,...intraday];
   const rows=analyses.map(a=>({period:a.period,count:a.bars.length,trend:a.trend,
     support:smcNearest(a.zones,close,'support',1)[0]||null,
     pressure:smcNearest(a.zones,close,'pressure',1)[0]||null}));
   return {close,dailyDate,minuteDate,minuteEnd:latest?.endTime||null,stale,hasMinutes:!!(latest&&!stale),rows,
     support:smcDiagnosisConfluence(intraday,close,'support'),
-    pressure:smcDiagnosisConfluence(intraday,close,'pressure')};
+    pressure:smcDiagnosisConfluence(intraday,close,'pressure'),
+    displaySupport:smcDiagnosisDisplay(intraday,higher,close,'support'),
+    displayPressure:smcDiagnosisDisplay(intraday,higher,close,'pressure')};
 }

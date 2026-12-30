@@ -81,16 +81,16 @@
     if(typeof smcDiagnosisModel!=='function'||typeof smcLoadMinutes!=='function'){el.innerHTML=note('SMC 模組尚未載入，請重新整理網頁。');return;}
     function paint(m,message,source){
       const status=m.hasMinutes?'分 K 截至 '+smcStamp(m.minuteEnd)+' · '+source:m.stale?'分 K '+m.minuteDate+' 早於日線 '+m.dailyDate+'，暫不納入共振。':message;
-      const zoneCard=(list,side,label)=>'<div class="sd-smc-side '+side+'"><h4>'+label+'</h4>'+ (list.length?list.map(z=>'<div class="sd-smc-zone"><div><strong>'+zonePrice(z)+'</strong><span>'+z.periods.length+' 週期共振</span></div><small>'+text(z.periods.map(periodLabel).join('、'))+' · 距參考價 '+number(z.distance)+'%</small><small>'+text(z.sources.map(x=>periodLabel(x.period)+' '+x.type).join('、'))+'</small></div>').join(''):'<p class="sd-muted">'+(m.hasMinutes?'未形成有效重疊區':'分 K 待補')+'</p>')+'</div>';
+      const zoneCard=(list,side,label)=>'<div class="sd-smc-side '+side+'"><h4>'+label+'</h4>'+ (list.length?list.map(z=>'<div class="sd-smc-zone"><div><strong>'+zonePrice(z)+'</strong><span class="'+(z.periods.length>1?'sd-smc-multi':'sd-smc-single')+'">'+(z.periods.length>1?z.periods.length+' 週期共振':'單週期')+'</span></div><small>'+text(z.periods.map(periodLabel).join('、'))+' · 距參考價 '+number(z.distance)+'%</small><small>'+text(z.sources.map(x=>periodLabel(x.period)+' '+x.type).join('、'))+'</small></div>').join(''):'<p class="sd-muted">'+(m.hasMinutes?'尚無有效區間':'分 K 待補；日／週 K 尚無有效區間')+'</p>')+'</div>';
       const rowZone=(z,insufficient)=>z?'<strong>'+zonePrice(z)+'</strong><small>'+text(z.type)+'</small>':'<span class="sd-muted">'+(insufficient?'資料不足':'未形成')+'</span>';
       const rows=['60','30','15','5','day','week'].map(p=>{
         const r=m.rows.find(x=>x.period===p);
         return '<div class="sd-smc-row"><div><b>'+periodLabel(p)+'</b><small>'+text(r?r.trend+' · '+r.count+' 根':'分 K 待補')+'</small></div><div class="sd-smc-support-text">'+rowZone(r?.support,!r||r.count<22)+'</div><div class="sd-smc-pressure-text">'+rowZone(r?.pressure,!r||r.count<22)+'</div></div>';
       }).join('');
       el.innerHTML='<div class="sd-smc-ref"><span>參考價 <b>'+number(m.close)+'</b> · '+text(m.hasMinutes?'最新完整 5 分 K 收盤':'最近日 K 收盤 '+m.dailyDate)+'</span>'+note(status)+'</div>'+
-        '<div class="sd-smc-columns">'+zoneCard(m.support,'sd-smc-support','支撐共振')+zoneCard(m.pressure,'sd-smc-pressure','壓力共振')+'</div>'+
+        '<div class="sd-smc-columns">'+zoneCard(m.displaySupport,'sd-smc-support','支撐區間')+zoneCard(m.displayPressure,'sd-smc-pressure','壓力區間')+'</div>'+
         '<details class="sd-smc-details"><summary>查看各週期最近有效區間</summary><div class="sd-smc-row sd-smc-head"><b>週期</b><b>支撐</b><b>壓力</b></div>'+rows+'</details>'+
-        note('沿用結構高低點、OB、FVG。僅納入已確認且未失效、至少兩種分 K 價格重疊、距參考價 15% 內的區間；依共振週期數、距離排序，各最多 3 區。日／週 K 另列（週 K 含本週截至日線），不計分 K 共振。近五日分 K 同源合成，並非獨立訊號。')+
+        note('沿用結構高低點、OB、FVG。僅列已確認且未失效的區間。距參考價 15% 內、至少兩種分 K 重疊者優先；其餘以最近的單週期有效區間補足，各最多 3 區。沒有有效分 K 區間時，以日／週 K 作參考（週 K 含本週截至日線），不算分 K 共振。近五日分 K 同源合成，並非獨立訊號。')+
         (m.hasMinutes?'':'<button type="button" class="ghost sd-smc-retry" data-smc-retry>重新載入分 K</button>');
       el.querySelector('[data-smc-retry]')?.addEventListener('click',()=>renderDiagnosisSmc(s,el));
     }
@@ -127,7 +127,7 @@
     const group=tile('族群與型態',fact('官方產業',text(s.industry||'未分類'))+'<div class="sd-tags">'+(d.membership.length?d.membership.map(g=>'<span>'+text(g)+'</span>').join(''):'<span class="sd-muted">目前未列入細分族群</span>')+'</div><small class="sd-note">現有型態候選</small><div class="sd-tags">'+(patterns.length?patterns.map(p=>'<span>'+text(p)+'</span>').join(''):'<span class="sd-muted">未出現既有型態候選</span>')+'</div>');
     const val=tile('估值與獲利',fact('官方本益比',finite(v?.pe)&&v.pe>0?number(v.pe)+' 倍':'待補')+fact('官方股價淨值比',finite(v?.pb)&&v.pb>0?number(v.pb)+' 倍':'待補')+fact('產業相對估值',relative?text(relative.level)+' · '+number(relative.median)+' 倍中位數':'待補')+fact('近四季 EPS／前四季','財報待接入')+fact('獲利成長／營益率','財報待接入')+fact('預估本益比','未提供預測資料')+note(v?'估值日 '+v.date+'；非預估 PE。'+(d.valuationAligned?'':' 與行情不同，暫不做同業比較。'):'官方估值尚未齊'));
     const defense=tile('價格參考線',fact('5 日線',number(d.ma5))+fact('10 日線',number(d.ma10))+fact('月線（20 日）',number(d.ma20))+fact('季線（60 日）',number(d.ma60))+fact('近三根日 K 低點',number(d.threeLow))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
-    const smcTile=tile('SMC 支撐壓力共振','<div class="sd-smc-content"></div>',true);
+    const smcTile=tile('SMC 支撐壓力（含共振）','<div class="sd-smc-content"></div>',true);
     out.innerHTML=summary+'<div class="sd-grid">'+status+maTile+holdings+inst+rev+group+val+defense+smcTile+'</div>';
     renderDiagnosisSmc(s,out.querySelector('.sd-smc-content'));
     out.querySelector('[data-sd-detail]')?.addEventListener('click',e=>openStockDetail(s,e.currentTarget));

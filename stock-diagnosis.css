@@ -60,3 +60,6 @@
 #stock-diagnosis .sd-smc-head{color:#a7b8ce}
 #stock-diagnosis .sd-smc-retry{margin-top:8px;font-size:12px}
 @media(max-width:480px){#stock-diagnosis .sd-smc-columns{grid-template-columns:minmax(0,1fr)}#stock-diagnosis .sd-smc-row{gap:4px;font-size:11px}}
+
+#stock-diagnosis .sd-smc-zone span.sd-smc-single{color:#b6c6d7;border:1px solid #ffffff29;border-radius:4px;padding:1px 4px}
+#stock-diagnosis .sd-smc-zone span.sd-smc-multi{color:#f9dc94;font-weight:700}
