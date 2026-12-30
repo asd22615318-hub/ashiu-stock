@@ -146,16 +146,22 @@
   for(const event of ['stock-data-ready','cb-chip-data-ready','stock-valuation-ready','stock-revenue-ready'])window.addEventListener(event,()=>{if(submitted)search();});
 })();
 
-/* Global and stock-detail return shortcuts; preserve the selected view and filters. */
+/* Return to the stock diagnosis search, or close the detail modal without resetting filters. */
 (() => {
   const button=document.getElementById('page-return');
   if(!button)return;
   const dialog=document.getElementById('detail-modal');
   const detailReturn=document.getElementById('detail-return');
-  const update=()=>{button.hidden=window.scrollY<180;};
+  const diagnosis=document.getElementById('stock-diagnosis');
+  const screen=document.getElementById('screen');
+  const toggle=document.getElementById('stock-diagnosis-toggle');
+  const update=()=>{button.hidden=!diagnosis||(screen?.hidden?window.scrollY<180:diagnosis.getBoundingClientRect().top>=-40);};
   button.addEventListener('click',()=>{
+    if(!diagnosis)return;
+    if(screen?.hidden)document.querySelector('.nav[data-view="screen"]')?.click();
+    if(toggle?.getAttribute('aria-expanded')!=='true')toggle?.click();
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    window.scrollTo({top:0,behavior:reduced?'instant':'smooth'});
+    diagnosis.scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});
   });
   detailReturn?.addEventListener('click',()=>{
     if(dialog?.open)dialog.close(); // Existing close handler restores scroll position and focus.
@@ -163,5 +169,6 @@
   window.addEventListener('scroll',update,{passive:true});
   window.addEventListener('resize',update);
   dialog?.addEventListener('close',update);
+  document.querySelectorAll('.nav[data-view]').forEach(nav=>nav.addEventListener('click',update));
   update();
 })();

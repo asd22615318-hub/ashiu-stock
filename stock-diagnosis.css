@@ -1,5 +1,5 @@
 /* Reuse the same workbench ownership panel and disclosure header. */
-#stock-diagnosis{min-width:0;width:100%}
+#stock-diagnosis{min-width:0;width:100%;scroll-margin-top:12px}
 #stock-diagnosis .sd-content{padding:0 20px 20px}
 #stock-diagnosis form{display:flex;gap:8px;align-items:center;margin:3px 0 12px}
 #stock-diagnosis input{flex:1;min-width:0;border:1px solid #34485e;border-radius:8px;background:#0b1525;color:var(--text);padding:10px 12px;font-size:16px}
