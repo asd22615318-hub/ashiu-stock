@@ -145,3 +145,23 @@
   form.addEventListener('submit',e=>{e.preventDefault();submitted=input.value.trim();activeCode='';if(submitted)search();else out.innerHTML='<p class="sd-empty">請輸入股票代號或名稱。</p>';});
   for(const event of ['stock-data-ready','cb-chip-data-ready','stock-valuation-ready','stock-revenue-ready'])window.addEventListener(event,()=>{if(submitted)search();});
 })();
+
+/* Global and stock-detail return shortcuts; preserve the selected view and filters. */
+(() => {
+  const button=document.getElementById('page-return');
+  if(!button)return;
+  const dialog=document.getElementById('detail-modal');
+  const detailReturn=document.getElementById('detail-return');
+  const update=()=>{button.hidden=window.scrollY<180;};
+  button.addEventListener('click',()=>{
+    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    window.scrollTo({top:0,behavior:reduced?'instant':'smooth'});
+  });
+  detailReturn?.addEventListener('click',()=>{
+    if(dialog?.open)dialog.close(); // Existing close handler restores scroll position and focus.
+  });
+  window.addEventListener('scroll',update,{passive:true});
+  window.addEventListener('resize',update);
+  dialog?.addEventListener('close',update);
+  update();
+})();

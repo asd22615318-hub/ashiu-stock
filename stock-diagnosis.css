@@ -63,3 +63,11 @@
 
 #stock-diagnosis .sd-smc-zone span.sd-smc-single{color:#b6c6d7;border:1px solid #ffffff29;border-radius:4px;padding:1px 4px}
 #stock-diagnosis .sd-smc-zone span.sd-smc-multi{color:#f9dc94;font-weight:700}
+
+/* Floating return is shared by every view and stays above mobile safe areas. */
+.floating-return{position:fixed;right:max(14px,calc(env(safe-area-inset-right,0px) + 10px));bottom:max(18px,calc(env(safe-area-inset-bottom,0px) + 12px));z-index:91;min-height:44px;padding:10px 15px;border:1px solid #67c9b8;border-radius:999px;background:#10342e;color:#e1fff6;font-size:14px;font-weight:700;line-height:1.4;white-space:nowrap;box-shadow:0 5px 18px #0009;cursor:pointer}
+.floating-return[hidden],body.detail-modal-open .page-return{display:none!important}
+.floating-return:hover,.floating-return:focus-visible{background:#195047;outline:2px solid #91e3cf;outline-offset:2px}
+body:has(#page-return:not([hidden])) .observation-top,body:has(#page-return:not([hidden])) .cb-watch-return{bottom:calc(max(18px,calc(env(safe-area-inset-bottom,0px) + 12px)) + 54px)}
+.detail-modal:not([open]) .detail-return{display:none}
+.detail-modal .detail-return{right:max(14px,calc((100vw - 1180px)/2 + 14px),calc(env(safe-area-inset-right,0px) + 10px));bottom:max(18px,calc(env(safe-area-inset-bottom,0px) + 12px))}
