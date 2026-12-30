@@ -1,0 +1,102 @@
+/* Stock checkup: one view of existing official snapshots; no trade recommendations. */
+(() => {
+  const finite=Number.isFinite;
+  const validPrice=v=>finite(v)&&v>0;
+  const average=xs=>xs.reduce((a,b)=>a+b,0)/xs.length;
+  const dateOK=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d);
+  const bias=(price,mean)=>validPrice(price)&&validPrice(mean)?(price/mean-1)*100:null;
+  function monthlyStreak(r){
+    if(!r||!/^\d{4}-\d{2}$/.test(r.month||'')||!finite(r.yoy))return null;
+    const [y,m]=r.month.split('-').map(Number);let count=0;
+    for(let i=0;i<60;i++){
+      const x=new Date(Date.UTC(y,m-1-i,1)),key=x.toISOString().slice(0,7);
+      const v=i===0?r.yoy:key===r.previous_month&&finite(r.previous_yoy)?r.previous_yoy:r.yoy_history?.[key];
+      if(!finite(v))return {count,complete:false};
+      if(v<=0)return {count,complete:true};
+      count++;
+    }
+    return {count,complete:false};
+  }
+  function assess(s,{revenue=null,weeks=[],institution=null,flow=null,groups=new Map(),valuation=null,relative=null}={}){
+    const t=s.t||s.bars?.at(-1)||{},prev=s.prev||s.bars?.at(-2)||{},bars=s.bars||[];
+    const ma=n=>{const v=bars.slice(-n).map(b=>b.close);return v.length===n&&v.every(validPrice)?average(v):null;};
+    const ma5=ma(5),ma10=ma(10),ma20=ma(20),ma60=ma(60),low3=bars.slice(-3).map(b=>b.low);
+    const threeLow=low3.length===3&&low3.every(validPrice)?Math.min(...low3):null;
+    const w=weeks.at(-1),p=weeks.at(-2),curr=w?.stocks?.[s.code]?.['400'],old=p?.stocks?.[s.code]?.['400'];
+    const holding=finite(curr)&&!w?.invalid_stocks?.[s.code]?curr:null;
+    const delta=holding!==null&&finite(old)&&!p?.invalid_stocks?.[s.code]&&dateOK(w?.date)&&dateOK(p?.date)&&w.date>p.date?Math.round((holding-old)*100)/100:null;
+    const daily=finite(institution?.total)?institution.total:null;
+    const five=finite(flow?.net)&&flow?.dates?.length===5?flow.net:null;
+    const dayAligned=!!t.date&&institution?.date===t.date;
+    const fiveAligned=!!t.date&&flow?.dates?.[0]===t.date;
+    const score=Number.isInteger(s.score)&&s.score>=0&&s.score<=15?s.score:null;
+    const yoy=finite(revenue?.yoy)?revenue.yoy:null;
+    const signals=[
+      {name:'均線',v:score===null?null:score>=12?1:score<=6?-1:0},
+      {name:'400 張大戶週增',v:delta===null?null:delta>=2?1:delta<=-2?-1:0},
+      {name:'營收年增',v:yoy===null?null:yoy>=20?1:yoy<=-20?-1:0},
+      {name:'法人進出',v:!dayAligned||!fiveAligned||daily===null||five===null?null:daily>0&&five>0?1:daily<0&&five<0?-1:0}
+    ];
+    const usable=signals.filter(x=>x.v!==null),up=usable.filter(x=>x.v===1).length,down=usable.filter(x=>x.v===-1).length;
+    const status=usable.length<3?'資料待齊':up-down>=2?'偏強':down-up>=2?'偏弱':'中性';
+    const membership=[...groups].filter(([,codes])=>codes.has(s.code)).map(([name])=>name);
+    const exactVal=valuation?.date===t.date?valuation:null;
+    return {t,prev,ma5,ma10,ma20,ma60,threeLow,monthBias:bias(t.close,ma20),quarterBias:bias(t.close,ma60),
+      score,known:s.known,missing:s.missing,holding,delta,week:w?.date,priorWeek:p?.date,
+      daily,five,dayDate:institution?.date,fiveDates:flow?.dates,dayAligned,fiveAligned,revenue,streak:monthlyStreak(revenue),
+      membership,valuation:valuation||null,valuationAligned:!!exactVal,valuationDate:valuation?.date,relative:exactVal&&relative?.status==='ready'?relative:null,
+      status,up,down,available:usable.length,signals,change:finite(s.change)?s.change:validPrice(t.close)&&validPrice(prev.close)?(t.close/prev.close-1)*100:null};
+  }
+  window.stockDiagnosisModel={assess,monthlyStreak};
+  const root=document.getElementById('stock-diagnosis');
+  if(!root)return;
+  const form=root.querySelector('form'),input=root.querySelector('input'),out=root.querySelector('.sd-output');
+  let activeCode='',submitted='';
+  const text=x=>esc(x??'—');
+  const number=(v,d=2)=>finite(v)?fmt(v,d):'待補';
+  const tone=v=>!finite(v)?'sd-muted':v>0?'sd-up':v<0?'sd-down':'sd-neutral';
+  const signed=(v,unit='',d=2)=>finite(v)?'<strong class="'+tone(v)+'">'+(v>0?'+':'')+number(v,d)+unit+'</strong>':'<span class="sd-muted">待補</span>';
+  const fact=(label,html)=>'<div class="sd-fact"><span>'+text(label)+'</span><b>'+html+'</b></div>';
+  const tile=(title,html,wide=false)=>'<article class="sd-tile'+(wide?' sd-wide':'')+'"><h3>'+text(title)+'</h3>'+html+'</article>';
+  const note=s=>'<small class="sd-note">'+text(s)+'</small>';
+  const lights=(values,labels,kind)=>'<div class="sd-lights">'+labels.map((label,i)=>'<span class="sd-light '+(values?.[i]===true?kind:values?.[i]===false?'sd-off':'sd-unknown')+'" title="'+text(label+'：'+(values?.[i]===true?'符合':values?.[i]===false?'不符合':'待補'))+'">'+text(label)+'</span>').join('')+'</div>';
+  function renderStock(s){
+    const report=window.getStockRevenueReport?.();
+    const d=assess(s,{revenue:report?.stocks?.[s.code],weeks:ownership?.weeks||[],institution:institutional?.stocks?.[s.code],
+      flow:institutionalFlow(s.code,5),groups:window.getHotSectorGroups?.()||new Map(),
+      valuation:valuationSnapshot?.stocks?.[s.code],relative:valuationAssessment(s,valuationSnapshot,analyses)});
+    const latest=analyses.reduce((date,row)=>row.t?.date>date?row.t.date:date,'');
+    const stale=latest&&d.t.date!==latest;
+    const score=d.score===null?(finite(d.known)?text(d.known)+' / 15（'+text(d.missing)+' 項待補）':'待補'):d.score+' / 15';
+    const patterns=TYPES.filter(([key])=>s.signals?.[key]).map(([,name])=>name);
+    const r=d.revenue,v=d.valuation,relative=d.relative;
+    const price='<div class="sd-price"><strong>'+number(d.t.close)+'</strong>'+signed(d.change,'%')+'</div>';
+    const statusClass=d.status==='偏強'?'sd-up':d.status==='偏弱'?'sd-down':d.status==='中性'?'sd-amber':'sd-muted';
+    const summary='<div class="sd-overview"><div><span class="sd-code">'+text(s.code)+' · '+text(s.market||'未分類')+'</span><h3>'+text(s.name)+'</h3></div>'+price+'<p>'+text(d.t.date)+' 收盤 · 昨收 '+number(d.prev.close)+' · 成交 '+number(d.t.volume,0)+' 張'+(stale?' · 行情較舊':'')+'</p><button class="ghost" type="button" data-sd-detail>完整個股資訊</button></div>';
+    const status=tile('綜合問診','<div class="sd-summary"><strong class="'+statusClass+'">'+text(d.status)+'</strong><span><b class="sd-up">偏多 '+d.up+'</b> · <b class="sd-down">偏空 '+d.down+'</b> · 有效 '+d.available+'/4</span></div>'+note('本站四項摘要：均線≥12／≤6；大戶週增≥+2／≤−2 個百分點；營收年增≥+20%／≤−20%；同日與近5日法人同向。每項偏多、偏空或中性，至少3項有效；多空數差≥2為偏強／偏弱，其餘中性。非原圖評分，也不代表買賣訊號。'),true);
+    const maTile=tile('均線與乖離','<div class="sd-big sd-amber">'+score+'</div>'+fact('月線乖離',signed(d.monthBias,'%'))+fact('季線乖離',signed(d.quarterBias,'%'))+
+      '<small class="sd-note">站上均線</small>'+lights(s.stand,['5','10','20','60','120','240'],'sd-gold')+
+      '<small class="sd-note">收盤創高</small>'+lights(s.fresh,['5','10','20','60','120','360'],'sd-red')+
+      '<small class="sd-note">均線排列</small>'+lights(s.order,['20>60','60>120','120>360'],'sd-purple'));
+    const holdings=tile('集保大戶籌碼',fact('400 張以上持股',d.holding===null?'待補':number(d.holding)+'%')+fact('本週持股變化',signed(d.delta,' pp'))+note(d.week?'集保 '+(d.priorWeek?d.priorWeek+' → ':'')+d.week+'；pp＝百分點。':'集保週資料尚未齊'));
+    const inst=tile('三大法人',fact(d.dayAligned?'今日淨買賣超':'最近法人日報',signed(d.daily,' 張',0))+fact('近 5 日淨買賣超',signed(d.five,' 張',0))+note((d.dayDate?'日報 '+d.dayDate:'日報待補')+(d.fiveDates?.length?' · 近5日 '+d.fiveDates.at(-1)+' → '+d.fiveDates[0]:'')+((d.dayDate&&!d.dayAligned)||(d.fiveDates?.length&&!d.fiveAligned)?' · 與最新行情未對齊，未列入問診判斷':'')+'；外資、投信、自營商合計。'));
+    const rev=tile('營收成長',fact('年增率',signed(r?.yoy,'%'))+fact('月增率',signed(r?.mom,'%'))+fact('累計年增',signed(r?.ytd_yoy,'%'))+fact('連續年增為正',d.streak===null?'待補':(d.streak.complete?'':'至少 ')+d.streak.count+' 個月')+note(r?.month?'營收月份 '+r.month+' · 公開資訊觀測站':'尚無月營收資料'));
+    const group=tile('族群與型態',fact('官方產業',text(s.industry||'未分類'))+'<div class="sd-tags">'+(d.membership.length?d.membership.map(g=>'<span>'+text(g)+'</span>').join(''):'<span class="sd-muted">目前未列入細分族群</span>')+'</div><small class="sd-note">現有型態候選</small><div class="sd-tags">'+(patterns.length?patterns.map(p=>'<span>'+text(p)+'</span>').join(''):'<span class="sd-muted">未出現既有型態候選</span>')+'</div>');
+    const val=tile('估值與獲利',fact('官方本益比',finite(v?.pe)&&v.pe>0?number(v.pe)+' 倍':'待補')+fact('官方股價淨值比',finite(v?.pb)&&v.pb>0?number(v.pb)+' 倍':'待補')+fact('產業相對估值',relative?text(relative.level)+' · '+number(relative.median)+' 倍中位數':'待補')+fact('近四季 EPS／前四季','財報待接入')+fact('獲利成長／營益率','財報待接入')+fact('預估本益比','未提供預測資料')+note(v?'估值日 '+v.date+'；非預估 PE。'+(d.valuationAligned?'':' 與行情不同，暫不做同業比較。'):'官方估值尚未齊'));
+    const defense=tile('價格參考線',fact('5 日線',number(d.ma5))+fact('10 日線',number(d.ma10))+fact('月線（20 日）',number(d.ma20))+fact('季線（60 日）',number(d.ma60))+fact('近三根日 K 低點',number(d.threeLow))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
+    out.innerHTML=summary+'<div class="sd-grid">'+status+maTile+holdings+inst+rev+group+val+defense+'</div>';
+    out.querySelector('[data-sd-detail]')?.addEventListener('click',e=>openStockDetail(s,e.currentTarget));
+  }
+  function search(){
+    if(mode!=='live'||!analyses.length){out.innerHTML='<p class="sd-empty">請先載入官方盤後行情，再查詢股票問診。</p>';return;}
+    if(activeCode){const s=analyses.find(x=>x.code===activeCode);if(s){renderStock(s);return;}activeCode='';}
+    if(!submitted)return;
+    const q=submitted.toLowerCase(),matches=analyses.filter(s=>s.code.toLowerCase().includes(q)||String(s.name).toLowerCase().includes(q));
+    const exact=matches.find(s=>s.code.toLowerCase()===q||String(s.name).toLowerCase()===q);
+    if(exact||matches.length===1){const s=exact||matches[0];activeCode=s.code;renderStock(s);return;}
+    out.innerHTML=matches.length?'<p>找到 '+matches.length+' 檔，請選擇'+(matches.length>30?'（前 30 檔）':'')+'：</p><div class="sd-results">'+matches.slice(0,30).map(s=>'<button class="ghost" type="button" data-sd-code="'+text(s.code)+'">'+text(s.code)+' '+text(s.name)+'</button>').join('')+'</div>':'<p class="sd-empty">找不到此股票，請確認代號或名稱。</p>';
+    out.querySelectorAll('[data-sd-code]').forEach(b=>b.addEventListener('click',()=>{activeCode=b.dataset.sdCode;search();}));
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();submitted=input.value.trim();activeCode='';if(submitted)search();else out.innerHTML='<p class="sd-empty">請輸入股票代號或名稱。</p>';});
+  for(const event of ['stock-data-ready','cb-chip-data-ready','stock-valuation-ready','stock-revenue-ready'])window.addEventListener(event,()=>{if(submitted)search();});
+})();

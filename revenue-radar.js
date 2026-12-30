@@ -1,6 +1,7 @@
 /* Official monthly revenue, grouped by the site's existing stock taxonomy. */
 (() => {
   let report = null;
+  window.getStockRevenueReport=()=>report;
   let error = '';
   let positiveOnly = true;
   let market = 'all';
@@ -547,7 +548,7 @@
     .then(response => { if (!response.ok) throw Error('營收快照尚未建立'); return response.json(); })
     .then(data => { if (!data.stocks || !data.month) throw Error('營收資料格式錯誤'); report = data; })
     .catch(cause => { error = `營收讀取失敗：${cause.message}`; })
-    .finally(() => { if (!$('revenue').hidden) renderRevenue(); });
+    .finally(() => { if (!$('revenue').hidden) renderRevenue(); window.dispatchEvent?.(new Event('stock-revenue-ready')); });
 })();
 
 

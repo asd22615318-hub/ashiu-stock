@@ -405,6 +405,7 @@ async function loadValuation(){
  try{const response=await fetch('valuation-data.json?v='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const data=await response.json();if(!data.stocks||Object.keys(data.stocks).length<1000)throw Error('官方估值資料不完整');valuationSnapshot=data;valuationError='';}
  catch(error){valuationError='估值資料讀取失敗：'+error.message;}
  if(currentDetailStock&&!$('detail').hidden)$('detail-valuation').innerHTML=valuationHtml(currentDetailStock);
+ window.dispatchEvent(new Event('stock-valuation-ready'));
 }
 function fibonacciRetracement(bars){
  const a=bars.slice(-120);
