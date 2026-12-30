@@ -548,6 +548,8 @@ function init(){
 
 let marketUpdated='',marketRequest=null,marketRecoveryAttempts=0,historyLoading=false;
 const marketSnapshotUrl='market-data.json.gz',marketCacheName='ashiu-market-snapshot-v1';
+const snapshotTradingDate=stocks=>stocks.reduce((latest,stock)=>{const date=stock.bars?.at(-1)?.date;return typeof date==='string'&&date>latest?date:latest;},'');
+function checkSnapshotFreshness(data){const incoming=snapshotTradingDate(data.stocks),current=mode==='live'?snapshotTradingDate(records):'';if(!incoming)throw Error('官方盤後資料缺少行情日期');if(current&&incoming<current)throw Error('伺服器行情日期較目前資料舊，保留已載入的較新資料');return data;}
 async function parseMarketSnapshot(response){
  if(!response.ok)throw Error('官方盤後資料暫時無法取得（HTTP '+response.status+'）');
  const bytes=new Uint8Array(await response.arrayBuffer());
@@ -563,14 +565,14 @@ async function getMarketSnapshot(){
  let lastError;
  for(let attempt=0;attempt<3;attempt++){
   try{
-   const response=await fetch(marketSnapshotUrl,{cache:attempt?'reload':'default'});
-   const copy=response.clone(),data=await parseMarketSnapshot(response);
+   const response=await fetch(marketSnapshotUrl,{cache:'no-store'});
+   const copy=response.clone(),data=checkSnapshotFreshness(await parseMarketSnapshot(response));
    if('caches' in window)caches.open(marketCacheName).then(cache=>cache.put(marketSnapshotUrl,copy)).catch(()=>{});
    return {data,cached:false};
   }catch(error){lastError=error;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,attempt?3500:1200));}
  }
  if('caches' in window){
-  try{const cached=await caches.open(marketCacheName).then(cache=>cache.match(marketSnapshotUrl));if(cached)return {data:await parseMarketSnapshot(cached),cached:true};}catch(error){lastError=error;}
+  try{const cached=await caches.open(marketCacheName).then(cache=>cache.match(marketSnapshotUrl));if(cached)return {data:checkSnapshotFreshness(await parseMarketSnapshot(cached)),cached:true};}catch(error){lastError=error;}
  }
  throw lastError;
 }
@@ -581,7 +583,7 @@ async function loadMarket(announce=true){
    const {data,cached}=await getMarketSnapshot();
    records=data.stocks;mode='live';marketUpdated=data.updated_at;marketRecoveryAttempts=0;render();if(!sectors.hidden)renderSectors();
    $('source').textContent=cached?'上次成功載入的官方盤後行情':'官方盤後行情 · 證交所＋櫃買中心';
-   $('source-note').textContent='擷取 '+new Date(data.updated_at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})+'（台灣時間）。以官方資料日為準；僅對已補齊歷史者排名。';
+   $('source-note').textContent='行情日期 '+snapshotTradingDate(data.stocks)+' · 擷取 '+new Date(data.updated_at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})+'（台灣時間）。以官方資料日為準；僅對已補齊歷史者排名。';
    const progress=data.history_backfill;if(progress){$('source-note').textContent+=' 全市場歷史'+(progress.status==='running'?'補齊中':progress.status==='complete'?'已補齊':'部分完成')+'：'+progress.done+'/'+progress.total+' 份報表；'+progress.history_ready+' 檔具完整排名資料。'+(progress.failed?' '+progress.failed+' 份待重試。':'');}
    $('message').textContent=cached?'連線暫時失敗，正在顯示上次成功載入的官方資料；可按「重新載入行情」再試。':'';
   }catch(error){
