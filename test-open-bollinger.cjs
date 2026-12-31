@@ -1,0 +1,35 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync('app.js','utf8'),html=fs.readFileSync('index.html','utf8'),css=fs.readFileSync('style.css','utf8');
+const ctx=vm.createContext({fmt:(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—',
+ avg:a=>a.reduce((x,y)=>x+y,0)/a.length,ma:(a,i,n)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((x,y)=>x+y.close,0)/n,max:(a,k)=>Math.max(...a.map(x=>x[k])),
+ weeklyMA:()=>null,justCrossPass:()=>false,nearCrossProPass:()=>false,secondWaveTarget:()=>null});
+vm.runInContext(source.slice(source.indexOf('function bollingerMetrics('),source.indexOf('function updatePriceRanges(')),ctx);
+const f=prices=>ctx.bollingerMetrics(prices.map(close=>({close})));
+const baseline=()=>Array.from({length:29},(_,i)=>100+(i%2?.2:-.2));
+const prices=baseline();prices[28]=107;
+const res=f(prices);assert.ok(res.percentB>1);assert.equal(res.touchDays,1);assert.equal(res.expanding,true);assert.equal(res.passes,true);
+const last=prices.slice(-20),mean=last.reduce((a,b)=>a+b,0)/20,sd=Math.sqrt(last.reduce((a,b)=>a+(b-mean)**2,0)/20);
+assert.ok(Math.abs(res.upper-(mean+2*sd))<1e-10);
+assert.ok(Math.abs(res.lower-(mean-2*sd))<1e-10);
+assert.ok(Math.abs(res.distanceUpper-(107/res.upper-1)*100)<1e-10);
+assert.ok(Math.abs(res.bandwidth-(res.upper-res.lower)/mean*100)<1e-10);
+assert.equal(res.bandwidthChange,res.bandwidth-res.bandwidth5);
+const run=n=>{const a=baseline();for(let i=0;i<n;i++)a[29-n+i]=101+i*1.5;a[28]=Math.max(a[28],107);return f(a);};
+assert.equal(run(4).touchDays,4);assert.equal(run(4).passes,true);
+assert.equal(run(5).touchDays,5);assert.ok(run(5).percentB>1);assert.equal(run(5).passes,false);
+const narrowing=baseline();narrowing[5]=130;narrowing[28]=107;const narrowed=f(narrowing);
+assert.ok(narrowed.percentB>1);assert.equal(narrowed.expanding,false);assert.equal(narrowed.passes,false);
+const atUpper=[...Array(9).fill(100),...Array(16).fill(100),...Array(4).fill(105)];assert.equal(f(atUpper).percentB,1);assert.equal(f(atUpper).passes,false);
+assert.equal(f(prices.slice(-19)),null);
+assert.ok(Number.isFinite(f(prices.slice(-20)).percentB));assert.equal(f(prices.slice(-20)).touchDays,null);assert.equal(f(prices.slice(-20)).passes,false);
+assert.equal(f(prices.slice(-25)).touchDays,null);assert.ok(Number.isFinite(f(prices.slice(-25)).bandwidth5));
+assert.equal(f(Array(29).fill(100)).percentB,null);assert.equal(f(Array(29).fill(100)).passes,false);
+const invalid=prices.slice();invalid[0]=null;assert.equal(f(invalid).touchDays,null);assert.equal(f(invalid).passes,false);
+const bars=prices.map((close,i)=>({date:String(i),open:close,high:close+.2,low:close-.2,close,volume:1000,adjClose:1}));
+const analysis=ctx.analyze({code:'TEST',bars},{highPeriod:20,volPeriod:5,tolerance:2.5,shrinkRatio:.8,burstRatio:2,wick:30},false);
+assert.equal(analysis.signals.openBollinger,true);assert.equal(analysis.bollinger.percentB,res.percentB);
+const evidence=ctx.bollingerEvidenceHtml(analysis);for(const label of ['%B','距上軌','帶寬','近10日貼軌','上軌'])assert.ok(evidence.includes(label));
+assert.ok(source.includes("['openBollinger','開布林'")&&source.includes("choices.includes('openBollinger')")&&source.includes("openBollinger:!!bollinger?.passes"));
+assert.ok(html.includes('app.js?v=20261231-open-bollinger')&&css.includes('.bollinger-evidence'));
+assert.ok(fs.readFileSync('rule-diagrams.js','utf8').includes("key==='openBollinger'"));
+console.log('Open Bollinger: population bands, %B boundary, 5-day width, 4/5 touch cutoff, partial and invalid history, raw close, analysis and evidence passed.');

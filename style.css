@@ -355,3 +355,6 @@ header nav{min-width:0;overflow-x:auto;flex-shrink:1}header .nav{white-space:now
 #revenue .revenue-turns>summary{cursor:pointer;padding:4px 0;overflow-wrap:anywhere}
 #revenue .revenue-turns>.revenue-members{margin-top:14px}
 @media(max-width:600px){#revenue .revenue-turns{padding:14px 16px;margin:12px 0}}
+
+/* Compact Bollinger evidence inside the existing pattern cell. */
+.bollinger-evidence{display:grid;gap:3px;margin-top:7px;color:#b7c8dc;font-size:12px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}.bollinger-evidence span{display:block}.bollinger-evidence b{color:#a8d9f7;font-weight:750;font-variant-numeric:tabular-nums}.bollinger-evidence b.bollinger-positive{color:#ffb584}.bollinger-evidence small{color:#a7b5c7}
