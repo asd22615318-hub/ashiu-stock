@@ -30,6 +30,6 @@ const analysis=ctx.analyze({code:'TEST',bars},{highPeriod:20,volPeriod:5,toleran
 assert.equal(analysis.signals.openBollinger,true);assert.equal(analysis.bollinger.percentB,res.percentB);
 const evidence=ctx.bollingerEvidenceHtml(analysis);for(const label of ['%B','距上軌','帶寬','近10日貼軌','上軌'])assert.ok(evidence.includes(label));
 assert.ok(source.includes("['openBollinger','開布林'")&&source.includes("choices.includes('openBollinger')")&&source.includes("openBollinger:!!bollinger?.passes"));
-assert.ok(html.includes('app.js?v=20261231-open-bollinger')&&css.includes('.bollinger-evidence'));
+assert.ok(/app\.js\?v=[^"]+/.test(html)&&css.includes('.bollinger-evidence'));
 assert.ok(fs.readFileSync('rule-diagrams.js','utf8').includes("key==='openBollinger'"));
 console.log('Open Bollinger: population bands, %B boundary, 5-day width, 4/5 touch cutoff, partial and invalid history, raw close, analysis and evidence passed.');

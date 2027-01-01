@@ -188,10 +188,10 @@ function smcCore(analyses, close) {
   return best;
 }
 
-function smcSvg(analysis, displayed, core, atr) {
+function smcSvg(analysis, displayed, core, atr, zoom = {width:1,height:1}) {
   const bars = analysis.bars.slice(-72), offset = analysis.bars.length - bars.length;
   if (bars.length < 5) return '';
-  const w = 920, h = 340, left = 16, right = 124, top = 18, bottom = 304, plotRight = w - right;
+  const w = Math.round(920*zoom.width), h = Math.round(340*zoom.height), left = 16, right = 124, top = 18, bottom = h-36, plotRight = w - right;
   const close = bars.at(-1).close;
   const visibleZones = displayed.filter(z => z.high >= Math.min(...bars.map(b => b.low)) * .9 && z.low <= Math.max(...bars.map(b => b.high)) * 1.1);
   const prices = bars.flatMap(b => [b.high, b.low]).concat(visibleZones.flatMap(z => [z.low, z.high]));
@@ -221,7 +221,7 @@ function smcSvg(analysis, displayed, core, atr) {
   });
   svg += `<path d="M${left} ${y(close)}H${plotRight}" stroke="#edb969" stroke-width="1.2" stroke-dasharray="3 5"/><text x="${plotRight + 8}" y="${y(close) - 5}" fill="#edb969" font-size="12" font-weight="700">現價 ${fmt(close)}</text>`;
   svg += `<text x="${left}" y="${h - 7}" fill="#9eacbb" font-size="11">${bars[0].date || smcStamp(bars[0].time)}</text><text x="${plotRight}" y="${h - 7}" text-anchor="end" fill="#9eacbb" font-size="11">${bars.at(-1).date || smcStamp(bars.at(-1).time)}</text>`;
-  return `<div class="smc-zone-plot"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${analysis.period} K 棒及支撐壓力區間">${svg}</svg></div>`;
+  return `<div class="smc-zone-plot"><svg style="width:${w}px;height:${h}px" viewBox="0 0 ${w} ${h}" role="img" aria-label="${analysis.period} K 棒及支撐壓力區間">${svg}</svg></div>`;
 }
 
 function smcRender(stock, minuteBars = null) {
@@ -248,7 +248,15 @@ function smcRender(stock, minuteBars = null) {
   }).join('');
   const latestEvent = selected.events.at(-1);
   const signal = latestEvent && latestEvent.index >= selected.bars.length - 8 ? `${latestEvent.kind} ${latestEvent.direction}${latestEvent.kind === '掃低收回' && latestEvent.volumeConfirmed ? '（放量）' : ''} · ${selected.bars[latestEvent.index]?.date || smcStamp(selected.bars[latestEvent.index].time)}` : '近期無已確認結構訊號';
-  el.innerHTML = `<div class="smc-zone-metrics"><span>結構方向<strong>${selected.trend}</strong></span><span>最近支撐觀察帶<strong>${focusRange(supports[0])}</strong></span><span>最近壓力觀察帶<strong>${focusRange(pressures[0])}</strong></span><span>核心共振（不同週期價格重疊）<strong>${core ? fmt(core.low) + '–' + fmt(core.high) : '尚未形成'}</strong></span></div>${smcSvg(selected, displayed, core, atr)}<p class="smc-zone-signal">${signal}${selected.eq !== null ? ` · EQ ${fmt(selected.eq)} · ${close < selected.eq ? '折價區' : '溢價區'}` : ''}</p><details class="smc-zone-sources"><summary>查看完整結構區與失效紀錄（${rows.length} / ${allZones.length}）</summary><div class="smc-zone-table-wrap"><table><thead><tr><th>週期</th><th>來源</th><th>完整區</th><th>形成時間</th><th>回測</th><th>狀態</th><th>距現價</th></tr></thead><tbody>${sourceRows}</tbody></table></div></details><p class="smc-zone-note">實色窄帶是先觀察的價格；淡色虛線框是完整結構區。支撐看上緣先測、收盤跌破下緣才判失效；壓力看下緣先測、收盤站上上緣才判失效。觀察帶最多取半個 ATR，完整區及失效價保留原始計算。日 K／週 K 用盤後資料，分 K 優先使用近一個月 5 分 K 合成（來源不足時可能縮短）；波段點需右側 K 棒完成才確認。區間是規則估算，非實際委託單或交易建議。</p>`;
+  el.innerHTML = `<div class="smc-zone-metrics"><span>結構方向<strong>${selected.trend}</strong></span><span>最近支撐觀察帶<strong>${focusRange(supports[0])}</strong></span><span>最近壓力觀察帶<strong>${focusRange(pressures[0])}</strong></span><span>核心共振（不同週期價格重疊）<strong>${core ? fmt(core.low) + '–' + fmt(core.high) : '尚未形成'}</strong></span></div><div class="smc-zoom-host"></div><p class="smc-zone-signal">${signal}${selected.eq !== null ? ` · EQ ${fmt(selected.eq)} · ${close < selected.eq ? '折價區' : '溢價區'}` : ''}</p><details class="smc-zone-sources"><summary>查看完整結構區與失效紀錄（${rows.length} / ${allZones.length}）</summary><div class="smc-zone-table-wrap"><table><thead><tr><th>週期</th><th>來源</th><th>完整區</th><th>形成時間</th><th>回測</th><th>狀態</th><th>距現價</th></tr></thead><tbody>${sourceRows}</tbody></table></div></details><p class="smc-zone-note">實色窄帶是先觀察的價格；淡色虛線框是完整結構區。支撐看上緣先測、收盤跌破下緣才判失效；壓力看下緣先測、收盤站上上緣才判失效。觀察帶最多取半個 ATR，完整區及失效價保留原始計算。日 K／週 K 用盤後資料，分 K 優先使用近一個月 5 分 K 合成（來源不足時可能縮短）；波段點需右側 K 棒完成才確認。區間是規則估算，非實際委託單或交易建議。</p>`;
+  const chartHost=el.querySelector('.smc-zoom-host');
+  function draw(zoom={width:1,height:1,scrollRatio:0}){
+    chartHost.innerHTML=smcSvg(selected,displayed,core,atr,zoom);
+    const plot=chartHost.querySelector('.smc-zone-plot');if(!plot)return;
+    plot.scrollLeft=Math.max(0,plot.scrollWidth-plot.clientWidth)*zoom.scrollRatio;
+    attachDetailChartPinch(plot,zoom,draw);
+  }
+  draw();
 }
 
 async function renderSmcZones(stock) {
