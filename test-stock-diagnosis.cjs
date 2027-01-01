@@ -65,3 +65,20 @@ assert.equal(defensePlan({...dd,ma5:107}).primary.label,'2K 低');
 assert.equal(defensePlan(noDaily).primary,null);
 assert.equal(defensePlan({...noDaily,ma5:90}).primary,null);
 console.log('Nearby support-side MA5/10/20/60, equality, exact 2.5% threshold, closest and tie order; K-low and SMC fallback passed.');
+
+// Red-sword pattern-specific reference overrides a nearby MA; close-based handle is valid at zero distance.
+const swordBar={...dd.t,open:104,high:111,low:103,close:106};
+const swordStock={...ds,t:swordBar,bars:[...ds.bars.slice(0,-1),swordBar],signals:{sword:true}};
+const swordData={...assess(swordStock),ma10:94,ma20:93,ma60:92};
+assert.equal(swordData.swordCandidate,true);
+const swordNear=defensePlan({...swordData,ma5:105});
+assert.equal(swordNear.primary.label,'紅劍 · 劍低');assert.equal(swordNear.primary.price,103);
+const swordExact=defensePlan({...swordData,t:{...swordBar,low:106/1.03}});
+assert.equal(swordExact.primary.label,'紅劍 · 劍低');
+const swordFar=defensePlan({...swordData,t:{...swordBar,low:100}});
+assert.equal(swordFar.primary.label,'紅劍 · 劍柄');assert.equal(swordFar.primary.price,106);assert.equal(swordFar.primary.distance,0);
+assert.equal(defensePlan({...swordData,swordCandidate:false,ma5:105}).primary.label,'MA5');
+assert.equal(defensePlan({...swordData,t:{...swordBar,high:106},ma5:105}).primary.label,'MA5');
+assert.equal(defensePlan({...swordData,t:{...swordBar,low:null},ma5:105}).primary.label,'MA5');
+assert.equal(defensePlan(swordData,{stale:true}).primary,null);
+console.log('Red sword: existing candidate, exact 3% threshold, sword low/handle, valid OHLC, missing data and MA priority fallback passed.');
