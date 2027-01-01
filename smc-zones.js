@@ -386,11 +386,16 @@ function smcDiagnosisModel(stock,raw,now=Date.now()){
   }):[];
   const close=latest&&!stale?latest.close:dailyClose;
   const higher=[smcAnalyze(daily,'day'),smcAnalyze(smcWeekly(daily),'week')];
+  // Defense is a separate end-of-day view. Never select its levels using a later intraday price.
+  const asOfDaily=completed.filter(b=>smcTaipeiDay(b.time)<=dailyDate);
+  const sameSession=asOfDaily.length&&smcTaipeiDay(asOfDaily.at(-1).time)===dailyDate;
+  const dailyIntraday=minuteDate===dailyDate?intraday:sameSession?['60','30','15','5'].map(period=>smcAnalyze(period==='5'?asOfDaily:smcDiagnosisCompleted(asOfDaily,Number(period),now),period)):[];
+  const dailyReferenceSupport=smcDiagnosisDisplay(dailyIntraday,higher,dailyClose,'support');
   const analyses=[...higher,...intraday];
   const rows=analyses.map(a=>({period:a.period,count:a.bars.length,trend:a.trend,
     support:smcNearest(a.zones,close,'support',1)[0]||null,
     pressure:smcNearest(a.zones,close,'pressure',1)[0]||null}));
-  return {close,dailyDate,minuteDate,minuteStart:completed.length?smcTaipeiDay(completed[0].time):null,minuteEnd:latest?.endTime||null,stale,hasMinutes:!!(latest&&!stale),rows,
+  return {close,dailyDate,dailyReferenceClose:dailyClose,dailyReferenceSupport,minuteDate,minuteStart:completed.length?smcTaipeiDay(completed[0].time):null,minuteEnd:latest?.endTime||null,stale,hasMinutes:!!(latest&&!stale),rows,
     support:smcDiagnosisConfluence(intraday,close,'support'),
     pressure:smcDiagnosisConfluence(intraday,close,'pressure'),
     displaySupport:smcDiagnosisDisplay(intraday,higher,close,'support'),

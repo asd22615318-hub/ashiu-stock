@@ -55,3 +55,13 @@ assert.equal(display([{zones:[zone('5',95,96,'support','失效')]}],[],100,'supp
 const html=fs.readFileSync('stock-diagnosis.js','utf8');
 assert.ok(html.includes('m.displaySupport')&&html.includes('m.displayPressure')&&html.includes('單週期'));
 console.log('Single support/pressure, confluence priority, daily fallback, invalid exclusion, display binding passed.');
+
+const mismatchedMinutes=bars.map(b=>({...b,open:110,close:110,high:111,low:109}));
+const anchored=model(stock,mismatchedMinutes,(start+270*60)*1000);
+assert.equal(anchored.close,110);assert.equal(anchored.dailyReferenceClose,100);
+assert.ok(Array.isArray(anchored.dailyReferenceSupport));
+assert.ok(anchored.dailyReferenceSupport.every(z=>z.low<=100));
+const previousDayStock={...stock,bars:[{...daily[0],date:'2026-12-29'}]};
+const newer=model(previousDayStock,mismatchedMinutes,(start+270*60)*1000);
+assert.equal(newer.dailyReferenceClose,100);assert.ok(newer.dailyReferenceSupport.every(z=>z.periods.every(p=>p==='day'||p==='week')));
+console.log('SMC defense reference stays anchored to latest daily close, excludes later session zones.');
