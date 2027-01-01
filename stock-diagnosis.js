@@ -42,27 +42,30 @@
     return {period,eps,ttmEps,priorTtmEps,margin,growth,growthStatus,growthBasis,ttmApprox:q!==4};
   }
   // Short-swing reference: a distant oldest candle may make the three-day low too wide.
-  const TWO_K_GAP=3;
+  const TWO_K_GAP=3,DEFENSE_MA_NEAR=2.5;
   function defensePlan(d,{smc=null,stale=false}={}){
     const close=d.t?.close,below=v=>validPrice(v)&&validPrice(close)&&v<close;
     const candidate=(label,price)=>below(price)?{label,price,distance:(1-price/close)*100}:null;
     const gap=validPrice(d.twoLow)&&validPrice(d.threeLow)&&d.threeLow<=d.twoLow?(d.twoLow-d.threeLow)/d.twoLow*100:null;
     if(stale||!validPrice(close)||!d.defenseAligned)return {primary:null,backup:null,smc:null,gap,reason:stale?'行情較舊，暫不判定':!validPrice(close)?'收盤價待補':'日線日期／收盤不一致，暫不判定'};
     const two=candidate('2K 低',d.twoLow),three=candidate('3K 低',d.threeLow);
-    const five=candidate('MA5',d.ma5),ten=candidate('MA10',d.ma10),month=candidate('MA20',d.ma20);
+    // Only support-side averages qualify, including an exact close on the average.
+    const maCandidate=(label,price)=>validPrice(price)&&price<=close?{label,price,distance:Math.max(0,(1-price/close)*100),bias:Math.max(0,(close/price-1)*100)}:null;
+    const averages=[maCandidate('MA5',d.ma5),maCandidate('MA10',d.ma10),maCandidate('MA20',d.ma20),maCandidate('MA60',d.ma60)].filter(Boolean);
+    const nearestMA=averages.filter(q=>q.bias<=DEFENSE_MA_NEAR+1e-9).sort((a,b)=>b.price-a.price)[0]||null;
     let primary=null,reason='';
-    if(two&&three&&gap!==null&&gap+1e-9>=TWO_K_GAP){
+    if(nearestMA){primary=nearestMA;reason='收盤在 '+nearestMA.label+' 上方或相等，乖離 '+nearestMA.bias.toFixed(2)+'%，為符合門檻的最近均線';}
+    else if(two&&three&&gap!==null&&gap+1e-9>=TWO_K_GAP){
       primary=two;reason='最早一根日 K 低點拉遠 3K 防守，改採近 2K 低';
     }else if(three){primary=three;reason='3K 低未達切換門檻，維持三日低點';}
     else if(two){primary=two;reason='3K 低資料不足或不在收盤下方，暫以 2K 低參考';}
-    else if(five||ten||month){primary=five||ten||month;reason='K 棒低點待補或不在收盤下方，採可用均線參考';}
     const aligned=smc?.dailyDate===d.t.date&&(!smc.hasMinutes||smc.minuteDate===d.t.date);
     const zones=aligned&&Array.isArray(smc.displaySupport)?smc.displaySupport.filter(z=>below(z.low)&&validPrice(z.high)&&z.high>=z.low&&z.high<=close&&Array.isArray(z.periods)&&z.periods.length).sort((a,b)=>b.periods.length-a.periods.length||b.high-a.high):[];
     const zone=zones[0]||null;
     const smcRef=zone?{...candidate('SMC 支撐下緣',zone.low),high:zone.high,periods:zone.periods}:null;
-    if(!primary&&smcRef){primary=smcRef;reason='日線低點與均線均無可用防守價，參考同日 SMC 支撐下緣';}
-    const backup=primary?[three,two,five,ten,month,smcRef].filter(q=>q&&q.price<primary.price).sort((a,b)=>b.price-a.price)[0]||null:null;
-    return {primary,backup,smc:smcRef,gap,reason:reason||'尚無低於收盤價的有效參考位'};
+    if(!primary&&smcRef){primary=smcRef;reason='沒有接近的下方均線及有效 K 棒低點，參考同日 SMC 支撐下緣';}
+    const backup=primary?[three,two,...averages,smcRef].filter(q=>q&&q.price<primary.price).sort((a,b)=>b.price-a.price)[0]||null:null;
+    return {primary,backup,smc:smcRef,gap,reason:reason||'尚無接近的下方均線或有效 K 棒／SMC 參考位'};
   }
   function assess(s,{revenue=null,weeks=[],institution=null,flow=null,groups=new Map(),valuation=null,relative=null}={}){
     const t=s.t||s.bars?.at(-1)||{},prev=s.prev||s.bars?.at(-2)||{},bars=s.bars||[];
@@ -147,7 +150,7 @@
     return '<div class="sd-defense-panel"><h4>建議防守位置</h4><div class="sd-defense-main">'+priceLine(plan.primary)+'</div>'+note(plan.reason)+
       '<div class="sd-defense-levels">'+fact('近 2K 低',coloredNumber(d.twoLow,'sd-value-low2'))+fact('近 3K 低',coloredNumber(d.threeLow,'sd-value-low3'))+fact('2K／3K 低差距',plan.gap===null?mutedText():number(plan.gap,2)+'%')+'</div>'+
       fact('備用防守',priceLine(plan.backup))+fact('SMC 支撐',plan.smc?coloredNumber(plan.smc.price,'sd-value-low3')+'～'+number(plan.smc.high)+' · '+text(plan.smc.periods.map(periodLabel).join('、')):mutedText('同日有效區間待補'))+
-      note('採最近已完成日 K（含當日）；3K 低較 2K 低低至少 '+TWO_K_GAP+'% 時改守 2K，否則先看 3K。門檻為本站暫定規則，未經回測；距離按收盤估算，非保證支撐或交易指令。')+'</div>';
+      note('採最近已完成日 K（含當日）；收盤≥MA5／10／20／60 且正乖離≤'+DEFENSE_MA_NEAR+'%（收盤÷均線−1），取最接近的均線，同價優先短期。無符合均線時，3K 低較 2K 低低至少 '+TWO_K_GAP+'% 改守 2K，否則先看 3K。門檻為本站暫定規則，未經回測；非保證支撐或交易指令。')+'</div>';
   }
   function renderDiagnosisSmc(s,el,onModel){
     if(!el)return;
