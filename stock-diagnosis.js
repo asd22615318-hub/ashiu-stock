@@ -177,17 +177,18 @@
   const zonePrice=z=>z?number(z.low)+'～'+number(z.high):'—';
   function defenseHtml(d,stale,smc){
     const plan=defensePlan(d,{stale,smc});
+    const ruleTooltip='統一以最近已完成日 K 收盤為基準（不使用盤中或隔日價格）；日線與 SMC 各自按（收盤−防守）÷收盤由小到大排序。SMC 防守價為區間下緣，不參與日線排名。問診紅劍候選：紅 K、上影線≥'+DIAGNOSIS_SWORD_WICK+'%、量比≥'+DIAGNOSIS_SWORD_VOLUME+'（前5日均量），不影響原型態篩選。劍柄÷劍低−1≤'+SWORD_GAP+'% 守劍低，超過守劍柄。均線：收盤≥MA5／10／20／60 且正乖離≤'+DEFENSE_MA_NEAR+'%。1K：收盤距當天低點≤'+TODAY_LOW_NEAR+'%。3K 低較 2K 低低至少 '+TWO_K_GAP+'% 時改採 2K，3K 列為備用；否則採 3K。門檻未經回測；估算距離不是實際損益，未含成交滑價與成本。';
     const closeDistance=q=>q?' · 距收盤 '+number(q.distance,2)+'%':'';
     const closeFact=(value,kind,q)=>coloredNumber(value,kind)+closeDistance(q);
     const tableHead='<div class="sd-defense-row sd-defense-th"><span>防守方式</span><span>防守價</span><span>距收盤</span></div>';
     const mainRows=(plan.ranked||[]).map((q,i)=>'<div class="sd-defense-row '+(i===0?'sd-defense-first':'')+'"><div><small class="sd-defense-rank">'+(i===0?'主要防守':'備用 '+i)+'</small><b>'+text((q.aliases||[q.label]).join('／'))+'</b></div><strong class="sd-defense-num">'+number(q.price,2)+'</strong><strong class="sd-defense-distance">'+number(q.distance,2)+'%</strong></div>').join('');
-    const smcRows=(plan.smcRanked||[]).map((q,i)=>'<div class="sd-defense-row"><div><small class="sd-defense-rank">SMC '+(i+1)+' · '+text(q.periods.map(periodLabel).join('、'))+'</small><b>'+number(q.price,2)+'～'+number(q.high,2)+'</b>'+(q.high>plan.referenceClose?'<small class="sd-note">收盤位於區內</small>':'')+'</div><strong class="sd-defense-num">'+number(q.price,2)+'</strong><strong class="sd-defense-distance">'+number(q.distance,2)+'%</strong></div>').join('');
-    return '<div class="sd-defense-panel"><h4>建議防守位置</h4>'+fact('判斷基準 · '+text(d.t?.date||'待補'),(validPrice(d.t?.close)?'<strong class="sd-defense-price">'+number(d.t.close)+'</strong> 收盤':mutedText()))+
-      '<div class="sd-defense-section sd-defense-daily"><h5>主要防守（日 K）</h5>'+tableHead+(mainRows||'<p class="sd-muted">無符合條件的日線防守位</p>')+note(plan.reason)+'</div>'+
+    const smcRows=(plan.smcRanked||[]).map((q,i)=>'<div class="sd-defense-row"><div><small class="sd-defense-rank">SMC '+(i+1)+' · '+text(q.periods.map(periodLabel).join('、'))+'</small><b>'+number(q.price,2)+'～'+number(q.high,2)+'</b>'+'</div><strong class="sd-defense-num">'+number(q.price,2)+'</strong><strong class="sd-defense-distance">'+number(q.distance,2)+'%</strong></div>').join('');
+    return '<div class="sd-defense-panel"><h4 title="'+text(ruleTooltip)+'">建議防守位置</h4>'+fact('判斷基準 · '+text(d.t?.date||'待補'),(validPrice(d.t?.close)?'<strong class="sd-defense-price">'+number(d.t.close)+'</strong> 收盤':mutedText()))+
+      '<div class="sd-defense-section sd-defense-daily"><h5>主要防守（日 K）</h5>'+tableHead+(mainRows||'<p class="sd-muted">'+text(plan.reason)+'</p>')+'</div>'+
       '<div class="sd-defense-section sd-defense-aux"><h5>輔助防守（SMC）</h5>'+tableHead+(smcRows||'<p class="sd-muted">同日有效區間待補</p>')+'</div>'+
       '<div class="sd-defense-levels">'+fact('當天低點（1K 低）',closeFact(d.t?.low,'sd-value-low1',plan.levels?.today))+fact('近 2K 低',closeFact(d.twoLow,'sd-value-low2',plan.levels?.two))+fact('近 3K 低',closeFact(d.threeLow,'sd-value-low3',plan.levels?.three))+fact('2K／3K 低差距',plan.gap===null?mutedText():number(plan.gap,2)+'%')+'</div>'+
-      (plan.sword?'<div class="sd-defense-levels">'+fact('紅劍・劍低',coloredNumber(plan.sword.low,'sd-value-low3'))+fact('紅劍・劍柄',coloredNumber(plan.sword.handle,'sd-value-ma5'))+fact('劍柄／劍低差距',number(plan.sword.spread,2)+'%')+'</div>'+note('問診紅劍候選：上影線占振幅 '+number(d.swordEvidence?.wick,2)+'%，量比 '+number(d.swordEvidence?.volumeRatio,2)+' 倍（前5日）；起漲第一根仍需人工確認。'):d.swordEvidence?.red?note('問診紅劍未符合或日線待齊：上影線 '+number(d.swordEvidence.wick,2)+'%，前5日量比 '+number(d.swordEvidence.volumeRatio,2)+' 倍。'):'')+
-      note('統一以最近已完成日 K 收盤為基準（不使用盤中或隔日價格）；日線與 SMC 各自按（收盤−防守）÷收盤由小到大排序。SMC 防守價為區間下緣，不參與日線排名。問診紅劍候選：紅 K、上影線≥'+DIAGNOSIS_SWORD_WICK+'%、量比≥'+DIAGNOSIS_SWORD_VOLUME+'（前5日均量），不影響原型態篩選。劍柄÷劍低−1≤'+SWORD_GAP+'% 守劍低，超過守劍柄。均線：收盤≥MA5／10／20／60 且正乖離≤'+DEFENSE_MA_NEAR+'%。1K：收盤距當天低點≤'+TODAY_LOW_NEAR+'%。3K 低較 2K 低低至少 '+TWO_K_GAP+'% 時改採 2K，3K 列為備用；否則採 3K。門檻未經回測；估算距離不是實際損益，未含成交滑價與成本。')+'</div>';
+      (plan.sword?'<div class="sd-defense-levels">'+fact('紅劍・劍低',coloredNumber(plan.sword.low,'sd-value-low3'))+fact('紅劍・劍柄',coloredNumber(plan.sword.handle,'sd-value-ma5'))+fact('劍柄／劍低差距',number(plan.sword.spread,2)+'%')+fact('紅劍上影線',number(d.swordEvidence?.wick,2)+'%')+fact('前5日量比',number(d.swordEvidence?.volumeRatio,2)+' 倍')+'</div>':'')+
+      '</div>';
   }
   function renderDiagnosisSmc(s,el,onModel){
     if(!el)return;
@@ -229,7 +230,7 @@
     const price='<div class="sd-price"><strong>'+number(d.t.close)+'</strong>'+signed(d.change,'%')+'</div>';
     const statusClass=d.status==='偏強'?'sd-up':d.status==='偏弱'?'sd-down':d.status==='中性'?'sd-amber':'sd-muted';
     const summary='<div class="sd-overview"><div><span class="sd-code">'+text(s.code)+' · '+text(s.market||'未分類')+'</span><h3>'+text(s.name)+'</h3></div>'+price+'<p>'+text(d.t.date)+' 收盤 · 昨收 '+number(d.prev.close)+' · 成交 '+number(d.t.volume,0)+' 張'+(stale?' · 行情較舊':'')+'</p><button class="ghost" type="button" data-sd-detail>完整個股資訊</button></div>';
-    const status=tile('綜合問診','<div class="sd-summary"><strong class="'+statusClass+'">'+text(d.status)+'</strong><span><b class="sd-up">偏多 '+d.up+'</b> · <b class="sd-down">偏空 '+d.down+'</b> · 有效 '+d.available+'/4</span></div><div class="sd-defense-content">'+defenseHtml(d,stale,null)+'</div>'+note('本站四項摘要：均線≥12／≤6；大戶週增≥+2／≤−2 個百分點；營收年增≥+20%／≤−20%；同日與近5日法人同向。每項偏多、偏空或中性，至少3項有效；多空數差≥2為偏強／偏弱，其餘中性。非原圖評分，也不代表買賣訊號。'),true);
+    const status=tile('綜合問診','<div class="sd-summary" title="'+text('本站四項摘要：均線≥12／≤6；大戶週增≥+2／≤−2 個百分點；營收年增≥+20%／≤−20%；同日與近5日法人同向。每項偏多、偏空或中性，至少3項有效；多空數差≥2為偏強／偏弱，其餘中性。非原圖評分，也不代表買賣訊號。')+'"><strong class="'+statusClass+'">'+text(d.status)+'</strong><span><b class="sd-up">偏多 '+d.up+'</b> · <b class="sd-down">偏空 '+d.down+'</b> · 有效 '+d.available+'/4</span></div><div class="sd-defense-content">'+defenseHtml(d,stale,null)+'</div>',true);
     const maTile=tile('均線與乖離','<div class="sd-big sd-amber">'+score+'</div>'+fact('月線乖離',signed(d.monthBias,'%'))+fact('季線乖離',signed(d.quarterBias,'%'))+
       '<small class="sd-note">站上均線</small>'+lights(s.stand,['5','10','20','60','120','240'],'sd-gold')+
       '<small class="sd-note">收盤創高</small>'+lights(s.fresh,['5','10','20','60','120','360'],'sd-red')+

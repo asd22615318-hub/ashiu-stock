@@ -13,6 +13,10 @@ const ctx=vm.createContext({window:{addEventListener:()=>{}},document:{getElemen
 vm.runInContext(source,ctx);
 submit({preventDefault(){}});
 const rendered=out.innerHTML;
+const overview=rendered.slice(rendered.indexOf('sd-defense-panel'),rendered.indexOf('<article class="sd-tile"><h3>均線與乖離'));
+assert.ok(overview.includes('主要防守（日 K）')&&overview.includes('輔助防守（SMC）'));
+assert.ok(overview.includes('sd-defense-row'));
+assert.ok(!overview.includes('class="sd-note"'));
 for(const kind of ['ma5','ma10','ma20','ma60','low3','pe','pb','median']){
  assert.ok(rendered.includes('class="sd-value sd-value-'+kind+'"'),kind);
  assert.ok(css.includes('.sd-value-'+kind),kind);
