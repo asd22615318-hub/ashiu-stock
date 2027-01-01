@@ -205,7 +205,6 @@
       el.innerHTML='<div class="sd-smc-ref"><span>參考價 <b>'+number(m.close)+'</b> · '+text(m.hasMinutes?'最新完整 5 分 K 收盤':'最近日 K 收盤 '+m.dailyDate)+'</span>'+note(status)+'</div>'+
         '<div class="sd-smc-columns">'+zoneCard(m.displaySupport,'sd-smc-support','支撐區間')+zoneCard(m.displayPressure,'sd-smc-pressure','壓力區間')+'</div>'+
         '<details class="sd-smc-details"><summary>查看各週期最近有效區間</summary><div class="sd-smc-row sd-smc-head"><b>週期</b><b>支撐</b><b>壓力</b></div>'+rows+'</details>'+
-        note('沿用結構高低點、OB、FVG。僅列已確認且未失效的區間。距參考價 15% 內、至少兩種分 K 重疊者優先；其餘以最近的單週期有效區間補足，各最多 3 區。沒有有效分 K 區間時，以日／週 K 作參考（週 K 含本週截至日線），不算分 K 共振。優先取近一個月 5 分 K，至少 22 根完整 K 棒才確認結構；各分 K 同源合成，並非獨立訊號。')+
         (m.hasMinutes?'':'<button type="button" class="ghost sd-smc-retry" data-smc-retry>重新載入分 K</button>');
       el.querySelector('[data-smc-retry]')?.addEventListener('click',()=>renderDiagnosisSmc(s,el,onModel));
     }
@@ -236,8 +235,8 @@
       '<small class="sd-note">收盤創高</small>'+lights(s.fresh,['5','10','20','60','120','360'],'sd-red')+
       '<small class="sd-note">均線排列</small>'+lights(s.order,['20>60','60>120','120>360'],'sd-purple'));
     const holdingBlock=(label,h)=>'<div class="sd-holding-block"><b>'+text(label)+'</b>'+fact('本週持股',h.current===null?'待補':number(h.current)+'%')+fact('前週持股',h.prior===null?'待補':number(h.prior)+'%')+fact('週增減',signed(h.delta,' pp'))+'</div>';
-    const holdings=tile('集保大戶增減','<div class="sd-holding-status '+(d.holdingTrend==='雙增'?'sd-up':d.holdingTrend==='雙減'?'sd-down':'sd-amber')+'">'+text(d.holdingTrend)+'</div>'+holdingBlock('400 張以上',d.holdings400)+holdingBlock('1,000 張以上',d.holdings1000)+note(d.week?'集保 '+(d.priorWeek?d.priorWeek+' → ':'')+d.week+'；pp＝百分點。兩級距有重疊，不能加總；綜合問診維持原 400 張週增計分。':'集保週資料尚未齊'));
-    const inst=tile('三大法人',fact(d.dayAligned?'今日淨買賣超':'最近法人日報',signed(d.daily,' 張',0))+fact('近 5 日淨買賣超',signed(d.five,' 張',0))+note((d.dayDate?'日報 '+d.dayDate:'日報待補')+(d.fiveDates?.length?' · 近5日 '+d.fiveDates.at(-1)+' → '+d.fiveDates[0]:'')+((d.dayDate&&!d.dayAligned)||(d.fiveDates?.length&&!d.fiveAligned)?' · 與最新行情未對齊，未列入問診判斷':'')+'；外資、投信、自營商合計。'));
+    const holdings=tile('集保大戶增減','<div class="sd-holding-status '+(d.holdingTrend==='雙增'?'sd-up':d.holdingTrend==='雙減'?'sd-down':'sd-amber')+'">'+text(d.holdingTrend)+'</div>'+holdingBlock('400 張以上',d.holdings400)+holdingBlock('1,000 張以上',d.holdings1000)+note(d.week?'集保 '+(d.priorWeek?d.priorWeek+' → ':'')+d.week:'集保週資料尚未齊'));
+    const inst=tile('三大法人',fact(d.dayAligned?'今日淨買賣超':'最近法人日報',signed(d.daily,' 張',0))+fact('近 5 日淨買賣超',signed(d.five,' 張',0))+note((d.dayDate?'日報 '+d.dayDate:'日報待補')+(d.fiveDates?.length?' · 近5日 '+d.fiveDates.at(-1)+' → '+d.fiveDates[0]:'')+((d.dayDate&&!d.dayAligned)||(d.fiveDates?.length&&!d.fiveAligned)?' · 與最新行情未對齊，未列入問診判斷':'')));
     const rev=tile('營收成長',fact('年增率',signed(r?.yoy,'%'))+fact('月增率',signed(r?.mom,'%'))+fact('累計年增',signed(r?.ytd_yoy,'%'))+fact('連續年增為正',d.streak===null?'待補':(d.streak.complete?'':'至少 ')+d.streak.count+' 個月')+note(r?.month?'營收月份 '+r.month+' · 公開資訊觀測站':'尚無月營收資料'));
     const group=tile('族群與型態',fact('官方產業',text(s.industry||'未分類'))+'<div class="sd-tags">'+(d.membership.length?d.membership.map(g=>'<span>'+text(g)+'</span>').join(''):'<span class="sd-muted">目前未列入細分族群</span>')+'</div><small class="sd-note">現有型態候選</small><div class="sd-tags">'+(patterns.length?patterns.map(p=>'<span>'+text(p)+'</span>').join(''):'<span class="sd-muted">未出現既有型態候選</span>')+'</div>');
     const finRecord=financialReport?.stocks?.[s.code];
@@ -254,8 +253,8 @@
       fact('前四季 EPS'+(fin?.ttmApprox?'（估算）':''),fin?epsValue(fin.priorTtmEps):mutedText(finMissing))+
       fact('獲利成長'+(fin?' · '+fin.growthBasis:''),growthValue)+
       fact('本年累計營益率',finite(fin?.margin)?signed(fin.margin,'%'):mutedText(fin?'不適用／未公布':finMissing))+
-      fact('近四季推算本益比',ttmPe)+note((v?'官方估值日 '+v.date+(d.valuationAligned?'':'（與行情不同，暫不做同業比較）'):'官方估值尚未齊')+'；'+(fin?'財報截至 '+fin.period+'，來源：證交所／櫃買中心官方累計財報。非年度末四季 EPS 以累計差額估算，股本變動可能有差異。':'財報來源：證交所／櫃買中心。')+' 推算 PE 為歷史獲利口徑，非預估本益比。上櫃歷史未驗證時僅顯示當期。'));
-    const defense=tile('價格參考線',fact('5 日線',coloredNumber(d.ma5,'sd-value-ma5'))+fact('10 日線',coloredNumber(d.ma10,'sd-value-ma10'))+fact('月線（20 日）',coloredNumber(d.ma20,'sd-value-ma20'))+fact('季線（60 日）',coloredNumber(d.ma60,'sd-value-ma60'))+fact('當天日 K 低點',coloredNumber(d.t?.low,'sd-value-low1'))+fact('近兩根日 K 低點',coloredNumber(d.twoLow,'sd-value-low2'))+fact('近三根日 K 低點',coloredNumber(d.threeLow,'sd-value-low3'))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
+      fact('近四季推算本益比',ttmPe)+note((v?'官方估值日 '+v.date+(d.valuationAligned?'':'（與行情不同，暫不做同業比較）'):'官方估值尚未齊')+'；'+(fin?'財報截至 '+fin.period+' · 官方累計財報':'財報來源：證交所／櫃買中心。')));
+    const defense=tile('價格參考線',fact('5 日線',coloredNumber(d.ma5,'sd-value-ma5'))+fact('10 日線',coloredNumber(d.ma10,'sd-value-ma10'))+fact('月線（20 日）',coloredNumber(d.ma20,'sd-value-ma20'))+fact('季線（60 日）',coloredNumber(d.ma60,'sd-value-ma60'))+fact('當天日 K 低點',coloredNumber(d.t?.low,'sd-value-low1'))+fact('近兩根日 K 低點',coloredNumber(d.twoLow,'sd-value-low2'))+fact('近三根日 K 低點',coloredNumber(d.threeLow,'sd-value-low3')));
     const smcTile=tile('SMC 支撐壓力（含共振）','<div class="sd-smc-content"></div>',true);
     out.innerHTML=summary+'<div class="sd-grid">'+status+maTile+holdings+inst+rev+group+val+defense+smcTile+'</div>';
     const defenseEl=out.querySelector('.sd-defense-content');

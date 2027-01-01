@@ -100,7 +100,7 @@ setImmediate(()=>{
   const actual=[...root.innerHTML.matchAll(/class="sector-theme revenue-theme"[^>]*><summary>(.*?) <small>/g)].map(x=>x[1]).sort();
   assert.deepEqual(actual,Array.from(expected));
   assert.ok(root.innerHTML.includes('營收成長雷達 2.0'));assert.ok(root.innerHTML.includes('年增中位數'));assert.ok(/<b class="rv2-value rv2-tone-positive">[+]/.test(root.innerHTML));
-  assert.ok(root.innerHTML.includes('共振觀察條件'));assert.equal(nodes.get('#rv2-filter').value,'gap');assert.equal(nodes.get('#rv2-order').value,'confluence');assert.ok(!root.innerHTML.includes('NaN'));
+  assert.ok(!root.innerHTML.includes('共振觀察條件'));assert.ok(!root.innerHTML.includes('分數為已證實得分，缺項不補零'));assert.ok(!root.innerHTML.includes('共同條件：最新交易日成交量'));assert.ok(root.innerHTML.includes('id="rv2-confirmation"'));assert.equal(nodes.get('#rv2-filter').value,'gap');assert.equal(nodes.get('#rv2-order').value,'confluence');assert.ok(!root.innerHTML.includes('NaN'));
   assert.match(root.innerHTML,/id="rv-zone-v2"[^>]*aria-labelledby="rv-zone-v2-btn"\s*>/);
   assert.match(root.innerHTML,/id="rv-zone-old"[^>]* hidden>/);
   const beforeSwitch=root.innerHTML;
