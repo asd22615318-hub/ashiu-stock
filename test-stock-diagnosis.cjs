@@ -52,7 +52,7 @@ const sdSource=fs.readFileSync('stock-diagnosis.js','utf8');
 assert.ok(sdSource.includes('建議防守位置')&&sdSource.includes('近 2K 低')&&sdSource.includes('近 3K 低')&&sdSource.includes('sd-defense-content'));
 console.log('Defense: 2K/3K distance threshold independent of MA score, valid prices, actual daily lows, SMC date alignment, missing and stale data passed.');
 
-// Nearby averages take priority over the K-low rule. Resistance above the close never qualifies.
+// Nearby averages qualify and usually rank closer than the K-low rule. Resistance above the close never qualifies.
 assert.equal(defensePlan({...dd,ma5:105}).primary.label,'MA5');
 assert.equal(defensePlan({...dd,ma5:107,ma10:105}).primary.label,'MA10');
 assert.equal(defensePlan({...dd,ma5:107,ma10:108,ma20:105}).primary.label,'MA20');
@@ -67,14 +67,14 @@ assert.equal(defensePlan(noDaily).primary,null);
 assert.equal(defensePlan({...noDaily,ma5:90}).primary,null);
 console.log('Nearby support-side MA5/10/20/60, equality, exact 2.5% threshold, closest and tie order; K-low and SMC fallback passed.');
 
-// Red-sword pattern-specific reference overrides a nearby MA; close-based handle is valid at zero distance.
+// Red sword determines its own eligible price; closest eligible defense ranks first.
 const swordBar={...dd.t,open:104,high:111,low:103,close:106};
 const swordStock={...ds,t:swordBar,bars:[...ds.bars.slice(0,-1),swordBar],signals:{sword:true}};
 const swordData={...assess(swordStock),ma10:94,ma20:93,ma60:92};
 assert.equal(swordData.swordCandidate,true);
 const swordNear=defensePlan({...swordData,ma5:105});
-assert.equal(swordNear.primary.label,'紅劍 · 劍低');assert.equal(swordNear.primary.price,103);
-const swordExact=defensePlan({...swordData,t:{...swordBar,low:106/1.03}});
+assert.equal(swordNear.primary.label,'MA5');assert.equal(swordNear.backup.label,'紅劍 · 劍低');assert.equal(swordNear.backup.price,103);
+const swordExact=defensePlan({...swordData,ma5:94,t:{...swordBar,low:106/1.03}});
 assert.equal(swordExact.primary.label,'紅劍 · 劍低');
 const swordFar=defensePlan({...swordData,t:{...swordBar,low:100}});
 assert.equal(swordFar.primary.label,'紅劍 · 劍柄');assert.equal(swordFar.primary.price,106);assert.equal(swordFar.primary.distance,0);
@@ -82,7 +82,7 @@ assert.equal(defensePlan({...swordData,swordCandidate:false,ma5:105}).primary.la
 assert.equal(defensePlan({...swordData,t:{...swordBar,high:106},ma5:105}).primary.label,'MA5');
 assert.equal(defensePlan({...swordData,t:{...swordBar,low:null},ma5:105}).primary.label,'MA5');
 assert.equal(defensePlan(swordData,{stale:true}).primary,null);
-console.log('Red sword: existing candidate, exact 3% threshold, sword low/handle, valid OHLC, missing data and MA priority fallback passed.');
+console.log('Red sword: existing candidate, exact 3% threshold, sword low/handle, valid OHLC, missing data and nearer MA ranking passed.');
 
 const anchored=defensePlan(dd,{smc});
 assert.equal(anchored.referenceClose,106);assert.equal(anchored.referenceDate,dd.t.date);
@@ -94,7 +94,7 @@ assert.equal(defensePlan({...dd,twoLow:106,threeLow:106}).primary.distance,0);
 assert.ok(sdSource.includes('不使用盤中或隔日價格'));
 console.log('Closing-price anchor: all distances use same completed daily close, SMC uses daily reference not intraday price, exact touch allowed.');
 
-// Today's low is considered after the established sword/nearby MA rules, before 2K/3K.
+// Today's low competes with all eligible positions based on distance.
 const nearToday={...dd,t:{...dd.t,low:105}};
 const one=defensePlan(nearToday);
 assert.equal(one.primary.label,'當天低點（1K 低）');assert.equal(one.primary.price,105);
@@ -109,3 +109,23 @@ assert.equal(defensePlan({...nearToday,ma5:105.5}).backup.label,'當天低點（
 assert.equal(defensePlan(nearToday,{stale:true}).primary,null);
 assert.ok(sdSource.includes('當天低點（1K 低）'));
 console.log('1K defense: daily low price, 2.5% closing-distance cutoff, exact touch, priority, backup and invalid/stale data passed.');
+
+// Rank all eligible categories using one close. No fixed category priority; same-price positions share a rank.
+const rankInput={...swordData,ma5:104,ma10:105};
+const rankSmc={dailyDate:dd.t.date,dailyReferenceClose:106,dailyReferenceSupport:[{low:99,high:100,periods:['15','60']},{low:105.5,high:106,periods:['5']},{low:107,high:108,periods:['5']}]};
+const rank=defensePlan(rankInput,{smc:rankSmc});
+assert.equal(rank.primary.label,'SMC 支撐下緣');assert.equal(rank.primary.price,105.5);
+assert.equal(rank.backup.label,'MA10');
+assert.ok(rank.ranked.every((q,i)=>i===0||q.distance>=rank.ranked[i-1].distance));
+assert.ok(rank.ranked.every(q=>q.price<=106));
+const oneBeatsMA=defensePlan({...nearToday,ma5:104});
+assert.equal(oneBeatsMA.primary.label,'當天低點（1K 低）');
+const kBeatsMA=defensePlan({...dd,twoLow:105,threeLow:101,ma5:104});
+assert.equal(kBeatsMA.primary.label,'2K 低');
+const tie=defensePlan({...nearToday,ma5:105,ma10:105});
+assert.equal(tie.ranked.filter(q=>q.price===105).length,1);
+assert.ok(tie.primary.aliases.includes('MA5')&&tie.primary.aliases.includes('MA10')&&tie.primary.aliases.includes('當天低點（1K 低）'));
+const noSwitch=defensePlan({...dd,twoLow:101,threeLow:100});
+assert.ok(!noSwitch.ranked.some(q=>q.label==='2K 低'));
+assert.equal(defensePlan(nearToday,{stale:true}).ranked.length,0);
+console.log('Defense ranking: closest eligible price first across MA, 1K, 2K/3K, sword, SMC; same-price grouping and backup order passed.');
