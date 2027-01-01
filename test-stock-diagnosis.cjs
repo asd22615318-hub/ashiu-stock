@@ -47,7 +47,8 @@ assert.equal(defensePlan(dd,{smc:{...smc,dailyDate:'2026-12-29'}}).smc,null);
 assert.equal(defensePlan(dd,{smc:{...smc,dailyReferenceSupport:[{low:107,high:110,periods:['5']}]}}).smc,null);
 assert.equal(defensePlan(dd,{smc:{...smc,dailyReferenceSupport:[{low:103,high:110,periods:['5']}]}}).smc.price,103);
 const noDaily={...dd,twoLow:null,threeLow:null,ma5:null,ma10:null,ma20:null,ma60:null};
-assert.equal(defensePlan(noDaily,{smc}).primary.label,'SMC 支撐下緣');
+assert.equal(defensePlan(noDaily,{smc}).primary,null);
+assert.equal(defensePlan(noDaily,{smc}).smcRanked[0].label,'SMC 支撐下緣');
 const sdSource=fs.readFileSync('stock-diagnosis.js','utf8');
 assert.ok(sdSource.includes('建議防守位置')&&sdSource.includes('近 2K 低')&&sdSource.includes('近 3K 低')&&sdSource.includes('sd-defense-content'));
 console.log('Defense: 2K/3K distance threshold independent of MA score, valid prices, actual daily lows, SMC date alignment, missing and stale data passed.');
@@ -114,8 +115,10 @@ console.log('1K defense: daily low price, 2.5% closing-distance cutoff, exact to
 const rankInput={...swordData,ma5:104,ma10:105};
 const rankSmc={dailyDate:dd.t.date,dailyReferenceClose:106,dailyReferenceSupport:[{low:99,high:100,periods:['15','60']},{low:105.5,high:106,periods:['5']},{low:107,high:108,periods:['5']}]};
 const rank=defensePlan(rankInput,{smc:rankSmc});
-assert.equal(rank.primary.label,'SMC 支撐下緣');assert.equal(rank.primary.price,105.5);
-assert.equal(rank.backup.label,'MA10');
+assert.equal(rank.primary.label,'MA10');assert.equal(rank.primary.price,105);
+assert.equal(rank.backup.label,'MA5');
+assert.equal(rank.smcRanked[0].price,105.5);assert.equal(rank.smcRanked[1].price,99);
+assert.ok(rank.ranked.every(q=>!q.label.includes('SMC')));
 assert.ok(rank.ranked.every((q,i)=>i===0||q.distance>=rank.ranked[i-1].distance));
 assert.ok(rank.ranked.every(q=>q.price<=106));
 const oneBeatsMA=defensePlan({...nearToday,ma5:104});
@@ -128,4 +131,14 @@ assert.ok(tie.primary.aliases.includes('MA5')&&tie.primary.aliases.includes('MA1
 const noSwitch=defensePlan({...dd,twoLow:101,threeLow:100});
 assert.ok(!noSwitch.ranked.some(q=>q.label==='2K 低'));
 assert.equal(defensePlan(nearToday,{stale:true}).ranked.length,0);
-console.log('Defense ranking: closest eligible price first across MA, 1K, 2K/3K, sword, SMC; same-price grouping and backup order passed.');
+console.log('Defense ranking: closest eligible daily price first across MA, 1K, 2K/3K and sword; separate SMC ranking, same-price grouping and backup order passed.');
+
+// Regression from the previously verified 2026-12-31 daily values for 8050.
+// Auxiliary SMC levels below are synthetic test inputs, not market quotes.
+const ibpBars=[{date:'2026-12-24',open:73,high:75.2,low:69,close:69},{date:'2026-12-28',open:70.5,high:74.4,low:69,close:73.3},{date:'2026-12-29',open:73,high:79.5,low:71.5,close:78.5},{date:'2026-12-30',open:79,high:81.7,low:77.1,close:78},{date:'2026-12-31',open:76,high:78.3,low:74,close:76.2}];
+const ibp=assess({code:'8050',bars:ibpBars,signals:{sword:false}});
+const ibpPlan=defensePlan(ibp,{smc:{dailyDate:ibp.t.date,dailyReferenceClose:76.2,dailyReferenceSupport:[{low:75.8,high:76,periods:['5','15']},{low:75.5,high:75.6,periods:['60']}] }});
+assert.equal(ibpPlan.primary.label,'MA5');assert.equal(ibpPlan.primary.price,75);
+assert.equal(ibpPlan.smcRanked[0].price,75.8);assert.equal(ibpPlan.smcRanked[1].price,75.5);
+assert.ok(sdSource.includes('主要防守（日 K）')&&sdSource.includes('輔助防守（SMC）')&&sdSource.includes('sd-defense-row'));
+console.log('8050 verified daily fixture: MA5 remains first while nearer synthetic SMC is independently ranked.');

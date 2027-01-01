@@ -47,7 +47,7 @@
     const close=d.t?.close,below=v=>validPrice(v)&&validPrice(close)&&v<=close;
     const candidate=(label,price)=>below(price)?{label,price,distance:(1-price/close)*100}:null;
     const gap=validPrice(d.twoLow)&&validPrice(d.threeLow)&&d.threeLow<=d.twoLow?(d.twoLow-d.threeLow)/d.twoLow*100:null;
-    if(stale||!validPrice(close)||!d.defenseAligned)return {primary:null,backup:null,ranked:[],smc:null,sword:null,gap,reason:stale?'行情較舊，暫不判定':!validPrice(close)?'收盤價待補':'日線日期／收盤不一致，暫不判定'};
+    if(stale||!validPrice(close)||!d.defenseAligned)return {primary:null,backup:null,ranked:[],smc:null,smcRanked:[],sword:null,gap,reason:stale?'行情較舊，暫不判定':!validPrice(close)?'收盤價待補':'日線日期／收盤不一致，暫不判定'};
     const today=candidate('當天低點（1K 低）',d.t.low),two=candidate('2K 低',d.twoLow),three=candidate('3K 低',d.threeLow);
     // Only support-side averages qualify, including an exact close on the average.
     const maCandidate=(label,price)=>validPrice(price)&&price<=close?{label,price,distance:Math.max(0,(1-price/close)*100),bias:Math.max(0,(close/price-1)*100)}:null;
@@ -72,7 +72,7 @@
     const aligned=smc?.dailyDate===d.t.date&&smc.dailyReferenceClose===close;
     const zones=aligned&&Array.isArray(smc.dailyReferenceSupport)?smc.dailyReferenceSupport.filter(z=>below(z.low)&&validPrice(z.high)&&z.high>=z.low&&Array.isArray(z.periods)&&z.periods.length).sort((a,b)=>b.low-a.low||b.periods.length-a.periods.length):[];
     const smcRefs=zones.map(z=>({...candidate('SMC 支撐下緣',z.low),high:z.high,periods:z.periods}));
-    for(const q of smcRefs)add(q,'同日 SMC 有效支撐下緣 · '+q.periods.join('、'));
+    // SMC is a separate auxiliary timeframe reference; it cannot replace a daily defense.
     // Equal-price rules share one rank; the next distinct price is the backup.
     const ranked=[];
     for(const q of eligible.sort((a,b)=>b.price-a.price)){
@@ -82,7 +82,7 @@
       }else ranked.push({...q,aliases:[q.label]});
     }
     const primary=ranked[0]||null,backup=ranked[1]||null,smcRef=smcRefs[0]||null;
-    return {primary,backup,ranked,smc:smcRef,sword,gap,referenceClose:close,referenceDate:d.t.date,levels:{today,two,three,averages,swordRef},reason:primary?'符合條件的防守價中距收盤最近。'+primary.reason:'尚無接近的下方均線或有效 K 棒／SMC 參考位'};
+    return {primary,backup,ranked,smc:smcRef,smcRanked:smcRefs,sword,gap,referenceClose:close,referenceDate:d.t.date,levels:{today,two,three,averages,swordRef},reason:primary?'日線防守價中距收盤最近。'+primary.reason:'尚無符合條件的日線防守位（SMC 另列）'};
 
   }
   function assess(s,{revenue=null,weeks=[],institution=null,flow=null,groups=new Map(),valuation=null,relative=null}={}){
@@ -164,14 +164,17 @@
   const zonePrice=z=>z?number(z.low)+'～'+number(z.high):'—';
   function defenseHtml(d,stale,smc){
     const plan=defensePlan(d,{stale,smc});
-    const priceLine=q=>q?'<strong class="sd-defense-price">'+number(q.price,2)+'</strong> <span class="sd-defense-label">'+text((q.aliases||[q.label]).join('／'))+'</span> · 距收盤 '+number(q.distance,2)+'%':mutedText('無有效參考位');
     const closeDistance=q=>q?' · 距收盤 '+number(q.distance,2)+'%':'';
     const closeFact=(value,kind,q)=>coloredNumber(value,kind)+closeDistance(q);
-    return '<div class="sd-defense-panel"><h4>建議防守位置</h4>'+fact('判斷基準 · '+text(d.t?.date||'待補'),(validPrice(d.t?.close)?'<strong class="sd-defense-price">'+number(d.t.close)+'</strong> 收盤':mutedText()))+'<div class="sd-defense-main">'+priceLine(plan.primary)+'</div>'+note(plan.reason)+
+    const tableHead='<div class="sd-defense-row sd-defense-th"><span>防守方式</span><span>防守價</span><span>距收盤</span></div>';
+    const mainRows=(plan.ranked||[]).map((q,i)=>'<div class="sd-defense-row '+(i===0?'sd-defense-first':'')+'"><div><small class="sd-defense-rank">'+(i===0?'主要防守':'備用 '+i)+'</small><b>'+text((q.aliases||[q.label]).join('／'))+'</b></div><strong class="sd-defense-num">'+number(q.price,2)+'</strong><strong class="sd-defense-distance">'+number(q.distance,2)+'%</strong></div>').join('');
+    const smcRows=(plan.smcRanked||[]).map((q,i)=>'<div class="sd-defense-row"><div><small class="sd-defense-rank">SMC '+(i+1)+' · '+text(q.periods.map(periodLabel).join('、'))+'</small><b>'+number(q.price,2)+'～'+number(q.high,2)+'</b>'+(q.high>plan.referenceClose?'<small class="sd-note">收盤位於區內</small>':'')+'</div><strong class="sd-defense-num">'+number(q.price,2)+'</strong><strong class="sd-defense-distance">'+number(q.distance,2)+'%</strong></div>').join('');
+    return '<div class="sd-defense-panel"><h4>建議防守位置</h4>'+fact('判斷基準 · '+text(d.t?.date||'待補'),(validPrice(d.t?.close)?'<strong class="sd-defense-price">'+number(d.t.close)+'</strong> 收盤':mutedText()))+
+      '<div class="sd-defense-section sd-defense-daily"><h5>主要防守（日 K）</h5>'+tableHead+(mainRows||'<p class="sd-muted">無符合條件的日線防守位</p>')+note(plan.reason)+'</div>'+
+      '<div class="sd-defense-section sd-defense-aux"><h5>輔助防守（SMC）</h5>'+tableHead+(smcRows||'<p class="sd-muted">同日有效區間待補</p>')+'</div>'+
       '<div class="sd-defense-levels">'+fact('當天低點（1K 低）',closeFact(d.t?.low,'sd-value-low1',plan.levels?.today))+fact('近 2K 低',closeFact(d.twoLow,'sd-value-low2',plan.levels?.two))+fact('近 3K 低',closeFact(d.threeLow,'sd-value-low3',plan.levels?.three))+fact('2K／3K 低差距',plan.gap===null?mutedText():number(plan.gap,2)+'%')+'</div>'+
-      (plan.sword?'<div class="sd-defense-levels">'+fact('紅劍・劍低',coloredNumber(plan.sword.low,'sd-value-low3'))+fact('紅劍・劍柄',coloredNumber(plan.sword.handle,'sd-value-ma5'))+fact('劍柄／劍低差距',number(plan.sword.spread,2)+'%')+'</div>'+note('沿用既有紅劍候選（紅K、上影線、爆量）；起漲第一根仍需人工確認。'):'')+
-      (plan.ranked?.length>1?plan.ranked.slice(1).map((q,i)=>fact('備用防守 '+(i+1),priceLine(q))).join(''):fact('備用防守',mutedText('無其他符合條件的參考位')))+fact('SMC 支撐',plan.smc?coloredNumber(plan.smc.price,'sd-value-low3')+'～'+number(plan.smc.high)+' · '+text(plan.smc.periods.map(periodLabel).join('、'))+closeDistance(plan.smc)+(plan.smc.high>plan.referenceClose?' · 收盤位於區內':''):mutedText('同日有效區間待補'))+
-      note('統一以最近已完成日 K 收盤為基準（含當日，不使用盤中或隔日價格）；符合規則的價位按（收盤−防守）÷收盤由小到大排序，同價合併。紅劍：劍柄÷劍低−1≤'+SWORD_GAP+'% 守劍低，超過守劍柄。均線：收盤≥MA5／10／20／60 且正乖離≤'+DEFENSE_MA_NEAR+'%。1K：收盤距當天低點≤'+TODAY_LOW_NEAR+'%。3K 低較 2K 低低至少 '+TWO_K_GAP+'% 時改採 2K，3K 列為備用；否則採 3K。SMC 使用同日有效支撐下緣。門檻為本站暫定規則，未經回測；估算距離不是實際損益，未含成交滑價與成本。')+'</div>';
+      (plan.sword?'<div class="sd-defense-levels">'+fact('紅劍・劍低',coloredNumber(plan.sword.low,'sd-value-low3'))+fact('紅劍・劍柄',coloredNumber(plan.sword.handle,'sd-value-ma5'))+fact('劍柄／劍低差距',number(plan.sword.spread,2)+'%')+'</div>'+note('沿用既有紅劍候選，起漲第一根仍需人工確認。'):'')+
+      note('統一以最近已完成日 K 收盤為基準（不使用盤中或隔日價格）；日線與 SMC 各自按（收盤−防守）÷收盤由小到大排序。SMC 防守價為區間下緣，不參與日線排名。紅劍：劍柄÷劍低−1≤'+SWORD_GAP+'% 守劍低，超過守劍柄。均線：收盤≥MA5／10／20／60 且正乖離≤'+DEFENSE_MA_NEAR+'%。1K：收盤距當天低點≤'+TODAY_LOW_NEAR+'%。3K 低較 2K 低低至少 '+TWO_K_GAP+'% 時改採 2K，3K 列為備用；否則採 3K。門檻未經回測；估算距離不是實際損益，未含成交滑價與成本。')+'</div>';
   }
   function renderDiagnosisSmc(s,el,onModel){
     if(!el)return;

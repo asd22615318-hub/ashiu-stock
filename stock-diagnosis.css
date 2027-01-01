@@ -98,3 +98,24 @@ body:has(#page-return:not([hidden])) .observation-top,body:has(#page-return:not(
 @media(max-width:480px){#stock-diagnosis .sd-defense-panel{padding:8px}#stock-diagnosis .sd-defense-price{font-size:18px}}
 
 #stock-diagnosis .sd-value-low1{color:#f4d176}
+
+/* Defense groups: shared aligned columns, separate daily and SMC colors. */
+#stock-diagnosis .sd-defense-section{margin-top:9px;border:1px solid #7d6b46;border-radius:8px;padding:8px;background:#29272b}
+#stock-diagnosis .sd-defense-section h5{font-size:14px;color:#ffdb80;margin:0 0 4px}
+#stock-diagnosis .sd-defense-aux{border-color:#356e85;background:#152d3e}
+#stock-diagnosis .sd-defense-aux h5{color:#8fdef7}
+#stock-diagnosis .sd-defense-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(62px,.52fr) minmax(68px,.54fr);align-items:center;gap:6px;padding:7px 4px;border-bottom:1px solid #ffffff20;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
+#stock-diagnosis .sd-defense-row:last-child{border-bottom:0}
+#stock-diagnosis .sd-defense-row>div{min-width:0;overflow-wrap:anywhere}
+#stock-diagnosis .sd-defense-row>div>b{display:block;color:#e5e9f0}
+#stock-diagnosis .sd-defense-th{color:#a7b8ce;font-size:11px;padding-top:3px;padding-bottom:4px}
+#stock-diagnosis .sd-defense-th>span:not(:first-child),#stock-diagnosis .sd-defense-num,#stock-diagnosis .sd-defense-distance{text-align:right;white-space:nowrap}
+#stock-diagnosis .sd-defense-rank{display:block;color:#d6bd79;font-size:11px}
+#stock-diagnosis .sd-defense-first{background:#6e53192b;border-radius:5px}
+#stock-diagnosis .sd-defense-num{color:#ffdc82;font-size:15px}
+#stock-diagnosis .sd-defense-aux .sd-defense-num,#stock-diagnosis .sd-defense-aux .sd-defense-rank{color:#8fdef7}
+#stock-diagnosis .sd-defense-distance{color:#ffb17c;font-size:13px}
+#stock-diagnosis .sd-defense-section>p{font-size:12px;margin:8px 4px}
+#stock-diagnosis .sd-defense-levels{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:840px){#stock-diagnosis .sd-defense-levels{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:480px){#stock-diagnosis .sd-defense-section{padding:6px}#stock-diagnosis .sd-defense-row{grid-template-columns:minmax(0,1fr) minmax(58px,.5fr) minmax(64px,.52fr);gap:4px;font-size:12px}#stock-diagnosis .sd-defense-num{font-size:14px}#stock-diagnosis .sd-defense-distance{font-size:12px}}
