@@ -93,3 +93,19 @@ assert.equal(defensePlan(dd,{smc:{...smc,dailyReferenceClose:110}}).smc,null);
 assert.equal(defensePlan({...dd,twoLow:106,threeLow:106}).primary.distance,0);
 assert.ok(sdSource.includes('不使用盤中或隔日價格'));
 console.log('Closing-price anchor: all distances use same completed daily close, SMC uses daily reference not intraday price, exact touch allowed.');
+
+// Today's low is considered after the established sword/nearby MA rules, before 2K/3K.
+const nearToday={...dd,t:{...dd.t,low:105}};
+const one=defensePlan(nearToday);
+assert.equal(one.primary.label,'當天低點（1K 低）');assert.equal(one.primary.price,105);
+assert.equal(one.levels.today.distance,(1-105/106)*100);
+assert.equal(defensePlan({...dd,t:{...dd.t,low:106*.975}}).primary.label,'當天低點（1K 低）');
+assert.equal(defensePlan({...dd,t:{...dd.t,low:106*.9749}}).primary.label,'2K 低');
+assert.equal(defensePlan({...dd,t:{...dd.t,low:106}}).primary.distance,0);
+assert.equal(defensePlan({...dd,t:{...dd.t,low:107}}).levels.today,null);
+assert.equal(defensePlan({...dd,t:{...dd.t,low:null}}).primary.label,'2K 低');
+assert.equal(defensePlan({...nearToday,ma5:105.5}).primary.label,'MA5');
+assert.equal(defensePlan({...nearToday,ma5:105.5}).backup.label,'當天低點（1K 低）');
+assert.equal(defensePlan(nearToday,{stale:true}).primary,null);
+assert.ok(sdSource.includes('當天低點（1K 低）'));
+console.log('1K defense: daily low price, 2.5% closing-distance cutoff, exact touch, priority, backup and invalid/stale data passed.');

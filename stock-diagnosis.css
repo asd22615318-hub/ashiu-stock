@@ -96,3 +96,5 @@ body:has(#page-return:not([hidden])) .observation-top,body:has(#page-return:not(
 #stock-diagnosis .sd-defense-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:4px 10px;margin-top:6px}
 #stock-diagnosis .sd-value-low2{color:#ffb17c}
 @media(max-width:480px){#stock-diagnosis .sd-defense-panel{padding:8px}#stock-diagnosis .sd-defense-price{font-size:18px}}
+
+#stock-diagnosis .sd-value-low1{color:#f4d176}

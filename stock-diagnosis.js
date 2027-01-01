@@ -42,13 +42,13 @@
     return {period,eps,ttmEps,priorTtmEps,margin,growth,growthStatus,growthBasis,ttmApprox:q!==4};
   }
   // Short-swing reference: a distant oldest candle may make the three-day low too wide.
-  const TWO_K_GAP=3,DEFENSE_MA_NEAR=2.5,SWORD_GAP=3;
+  const TWO_K_GAP=3,DEFENSE_MA_NEAR=2.5,SWORD_GAP=3,TODAY_LOW_NEAR=2.5;
   function defensePlan(d,{smc=null,stale=false}={}){
     const close=d.t?.close,below=v=>validPrice(v)&&validPrice(close)&&v<=close;
     const candidate=(label,price)=>below(price)?{label,price,distance:(1-price/close)*100}:null;
     const gap=validPrice(d.twoLow)&&validPrice(d.threeLow)&&d.threeLow<=d.twoLow?(d.twoLow-d.threeLow)/d.twoLow*100:null;
     if(stale||!validPrice(close)||!d.defenseAligned)return {primary:null,backup:null,smc:null,sword:null,gap,reason:stale?'行情較舊，暫不判定':!validPrice(close)?'收盤價待補':'日線日期／收盤不一致，暫不判定'};
-    const two=candidate('2K 低',d.twoLow),three=candidate('3K 低',d.threeLow);
+    const today=candidate('當天低點（1K 低）',d.t.low),two=candidate('2K 低',d.twoLow),three=candidate('3K 低',d.threeLow);
     // Only support-side averages qualify, including an exact close on the average.
     const maCandidate=(label,price)=>validPrice(price)&&price<=close?{label,price,distance:Math.max(0,(1-price/close)*100),bias:Math.max(0,(close/price-1)*100)}:null;
     const averages=[maCandidate('MA5',d.ma5),maCandidate('MA10',d.ma10),maCandidate('MA20',d.ma20),maCandidate('MA60',d.ma60)].filter(Boolean);
@@ -61,6 +61,7 @@
     let primary=null,reason='';
     if(swordRef){primary=swordRef;reason=sword.spread<=SWORD_GAP+1e-9?'紅劍候選，劍柄高於劍低 '+sword.spread.toFixed(2)+'%（3% 內），參考劍低':'紅劍候選，劍柄高於劍低 '+sword.spread.toFixed(2)+'%（超過 3%），參考劍柄（當日收盤）';}
     else if(nearestMA){primary=nearestMA;reason='收盤在 '+nearestMA.label+' 上方或相等，乖離 '+nearestMA.bias.toFixed(2)+'%，為符合門檻的最近均線';}
+    else if(today&&today.distance<=TODAY_LOW_NEAR+1e-9){primary=today;reason='收盤距當天低點 '+today.distance.toFixed(2)+'%，在 '+TODAY_LOW_NEAR+'% 內，參考當天日 K 低點';}
     else if(two&&three&&gap!==null&&gap+1e-9>=TWO_K_GAP){
       primary=two;reason='最早一根日 K 低點拉遠 3K 防守，改採近 2K 低';
     }else if(three){primary=three;reason='3K 低未達切換門檻，維持三日低點';}
@@ -70,8 +71,8 @@
     const zone=zones[0]||null;
     const smcRef=zone?{...candidate('SMC 支撐下緣',zone.low),high:zone.high,periods:zone.periods}:null;
     if(!primary&&smcRef){primary=smcRef;reason='沒有接近的下方均線及有效 K 棒低點，參考同日 SMC 支撐下緣';}
-    const backup=primary?[three,two,...averages,smcRef,sword?candidate('紅劍 · 劍低',sword.low):null].filter(q=>q&&q.price<primary.price).sort((a,b)=>b.price-a.price)[0]||null:null;
-    return {primary,backup,smc:smcRef,sword,gap,referenceClose:close,referenceDate:d.t.date,levels:{two,three,averages,swordRef},reason:reason||'尚無接近的下方均線或有效 K 棒／SMC 參考位'};
+    const backup=primary?[three,two,today,...averages,smcRef,sword?candidate('紅劍 · 劍低',sword.low):null].filter(q=>q&&q.price<primary.price).sort((a,b)=>b.price-a.price)[0]||null:null;
+    return {primary,backup,smc:smcRef,sword,gap,referenceClose:close,referenceDate:d.t.date,levels:{today,two,three,averages,swordRef},reason:reason||'尚無接近的下方均線或有效 K 棒／SMC 參考位'};
   }
   function assess(s,{revenue=null,weeks=[],institution=null,flow=null,groups=new Map(),valuation=null,relative=null}={}){
     const t=s.t||s.bars?.at(-1)||{},prev=s.prev||s.bars?.at(-2)||{},bars=s.bars||[];
@@ -156,10 +157,10 @@
     const closeDistance=q=>q?' · 距收盤 '+number(q.distance,2)+'%':'';
     const closeFact=(value,kind,q)=>coloredNumber(value,kind)+closeDistance(q);
     return '<div class="sd-defense-panel"><h4>建議防守位置</h4>'+fact('判斷基準 · '+text(d.t?.date||'待補'),(validPrice(d.t?.close)?'<strong class="sd-defense-price">'+number(d.t.close)+'</strong> 收盤':mutedText()))+'<div class="sd-defense-main">'+priceLine(plan.primary)+'</div>'+note(plan.reason)+
-      '<div class="sd-defense-levels">'+fact('近 2K 低',closeFact(d.twoLow,'sd-value-low2',plan.levels?.two))+fact('近 3K 低',closeFact(d.threeLow,'sd-value-low3',plan.levels?.three))+fact('2K／3K 低差距',plan.gap===null?mutedText():number(plan.gap,2)+'%')+'</div>'+
+      '<div class="sd-defense-levels">'+fact('當天低點（1K 低）',closeFact(d.t?.low,'sd-value-low1',plan.levels?.today))+fact('近 2K 低',closeFact(d.twoLow,'sd-value-low2',plan.levels?.two))+fact('近 3K 低',closeFact(d.threeLow,'sd-value-low3',plan.levels?.three))+fact('2K／3K 低差距',plan.gap===null?mutedText():number(plan.gap,2)+'%')+'</div>'+
       (plan.sword?'<div class="sd-defense-levels">'+fact('紅劍・劍低',coloredNumber(plan.sword.low,'sd-value-low3'))+fact('紅劍・劍柄',coloredNumber(plan.sword.handle,'sd-value-ma5'))+fact('劍柄／劍低差距',number(plan.sword.spread,2)+'%')+'</div>'+note('沿用既有紅劍候選（紅K、上影線、爆量）；起漲第一根仍需人工確認。'):'')+
       fact('備用防守',priceLine(plan.backup))+fact('SMC 支撐',plan.smc?coloredNumber(plan.smc.price,'sd-value-low3')+'～'+number(plan.smc.high)+' · '+text(plan.smc.periods.map(periodLabel).join('、'))+closeDistance(plan.smc)+(plan.smc.high>plan.referenceClose?' · 收盤位於區內':''):mutedText('同日有效區間待補'))+
-      note('統一以最近已完成日 K 收盤為基準（含當日，不使用盤中或隔日價格）；各防守距離＝（收盤−防守）÷收盤。紅劍候選優先，劍柄÷劍低−1≤'+SWORD_GAP+'% 守劍低，超過守劍柄。其餘收盤≥MA5／10／20／60 且正乖離≤'+DEFENSE_MA_NEAR+'%（收盤÷均線−1），取最接近的均線，同價優先短期。無符合均線時，3K 低較 2K 低低至少 '+TWO_K_GAP+'% 改守 2K，否則先看 3K。門檻為本站暫定規則，未經回測；非保證支撐或交易指令。')+'</div>';
+      note('統一以最近已完成日 K 收盤為基準（含當日，不使用盤中或隔日價格）；各防守距離＝（收盤−防守）÷收盤。紅劍候選優先，劍柄÷劍低−1≤'+SWORD_GAP+'% 守劍低，超過守劍柄。其餘收盤≥MA5／10／20／60 且正乖離≤'+DEFENSE_MA_NEAR+'%（收盤÷均線−1），取最接近的均線，同價優先短期。無符合均線時，若收盤距當天低點≤'+TODAY_LOW_NEAR+'% 優先守1K低；其餘3K 低較 2K 低低至少 '+TWO_K_GAP+'% 改守 2K，否則先看 3K。門檻為本站暫定規則，未經回測；非保證支撐或交易指令。')+'</div>';
   }
   function renderDiagnosisSmc(s,el,onModel){
     if(!el)return;
@@ -226,7 +227,7 @@
       fact('獲利成長'+(fin?' · '+fin.growthBasis:''),growthValue)+
       fact('本年累計營益率',finite(fin?.margin)?signed(fin.margin,'%'):mutedText(fin?'不適用／未公布':finMissing))+
       fact('近四季推算本益比',ttmPe)+note((v?'官方估值日 '+v.date+(d.valuationAligned?'':'（與行情不同，暫不做同業比較）'):'官方估值尚未齊')+'；'+(fin?'財報截至 '+fin.period+'，來源：證交所／櫃買中心官方累計財報。非年度末四季 EPS 以累計差額估算，股本變動可能有差異。':'財報來源：證交所／櫃買中心。')+' 推算 PE 為歷史獲利口徑，非預估本益比。上櫃歷史未驗證時僅顯示當期。'));
-    const defense=tile('價格參考線',fact('5 日線',coloredNumber(d.ma5,'sd-value-ma5'))+fact('10 日線',coloredNumber(d.ma10,'sd-value-ma10'))+fact('月線（20 日）',coloredNumber(d.ma20,'sd-value-ma20'))+fact('季線（60 日）',coloredNumber(d.ma60,'sd-value-ma60'))+fact('近兩根日 K 低點',coloredNumber(d.twoLow,'sd-value-low2'))+fact('近三根日 K 低點',coloredNumber(d.threeLow,'sd-value-low3'))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
+    const defense=tile('價格參考線',fact('5 日線',coloredNumber(d.ma5,'sd-value-ma5'))+fact('10 日線',coloredNumber(d.ma10,'sd-value-ma10'))+fact('月線（20 日）',coloredNumber(d.ma20,'sd-value-ma20'))+fact('季線（60 日）',coloredNumber(d.ma60,'sd-value-ma60'))+fact('當天日 K 低點',coloredNumber(d.t?.low,'sd-value-low1'))+fact('近兩根日 K 低點',coloredNumber(d.twoLow,'sd-value-low2'))+fact('近三根日 K 低點',coloredNumber(d.threeLow,'sd-value-low3'))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
     const smcTile=tile('SMC 支撐壓力（含共振）','<div class="sd-smc-content"></div>',true);
     out.innerHTML=summary+'<div class="sd-grid">'+status+maTile+holdings+inst+rev+group+val+defense+smcTile+'</div>';
     const defenseEl=out.querySelector('.sd-defense-content');
