@@ -72,6 +72,7 @@ main section:not(#screen),main .rv2-panel,main details[open]{scroll-margin-top:1
 body:has(#page-return:not([hidden])) .observation-top,body:has(#page-return:not([hidden])) .cb-watch-return{display:none!important}
 .detail-modal:not([open]) .detail-return{display:none}
 .detail-modal #detail{padding-bottom:90px}
+.detail-modal #detail-close{box-sizing:border-box;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;font-size:26px;line-height:1}
 .detail-modal .detail-return{right:max(14px,calc((100vw - 1180px)/2 + 14px),calc(env(safe-area-inset-right,0px) + 10px));bottom:max(18px,calc(env(safe-area-inset-bottom,0px) + 12px))}
 
 /* Indicator-specific colors: distinguish values, not trading signals. */

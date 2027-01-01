@@ -2,8 +2,8 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const events={},handler={},documentEvents={};
 const button={hidden:true,addEventListener:(k,fn)=>handler[k]=fn};
 const detail={addEventListener:(k,fn)=>handler['detail-'+k]=fn};
-let closed=0,scroll=null,modalOpen=false,queued=null,nextFrame=0;
-const dialog={open:false,close(){this.open=false;closed++}};
+let closed=0,scroll=null,detailScroll=null,modalOpen=false,queued=null,nextFrame=0;
+const dialog={open:false,scrollTop:500,scrollTo(opts){detailScroll=opts;this.scrollTop=opts.top;},close(){this.open=false;closed++}};
 const mk=(name,top,bottom,parent=null)=>({
  name,top,bottom,parent,hidden:false,closed:false,
  closest(sel){for(let n=this;n;n=n.parent){if(sel==='[hidden]'&&n.hidden)return n;if(sel==='details:not([open])'&&n.closed)return n;}return null;},
@@ -26,11 +26,19 @@ revenue.top=-600;revenue.bottom=1000;rv2.top=-400;rv2.bottom=600;theme.top=-200;
 theme.closed=true;update();handler.click();assert.equal(scroll.name,'營收2.0');
 rv2.top=12;rv2.bottom=950;update();assert.equal(button.hidden,true);
 rv2.top=-120;update();window.matchMedia=()=>({matches:true});handler.click();assert.equal(scroll.behavior,'instant');assert.equal(scroll.name,'營收2.0');
-modalOpen=true;dialog.open=true;update();assert.equal(button.hidden,true);handler['detail-click']();assert.equal(closed,1);
+modalOpen=true;dialog.open=true;update();assert.equal(button.hidden,true);
+const oldScroll=scroll;
+window.matchMedia=()=>({matches:false});handler['detail-click']();
+assert.equal(dialog.scrollTop,0);assert.equal(detailScroll.top,0);assert.equal(detailScroll.behavior,'smooth');
+assert.equal(dialog.open,true);assert.equal(closed,0);assert.equal(scroll,oldScroll);
+dialog.scrollTop=800;window.matchMedia=()=>({matches:true});handler['detail-click']();
+assert.equal(dialog.scrollTop,0);assert.equal(detailScroll.behavior,'instant');assert.equal(dialog.open,true);
+dialog.open=false;detailScroll=null;handler['detail-click']();assert.equal(detailScroll,null);
 modalOpen=false;rows=[];update();assert.equal(button.hidden,true);
 const html=fs.readFileSync('index.html','utf8'),css=fs.readFileSync('stock-diagnosis.css','utf8');
 assert.ok(html.includes('aria-label="返回目前區塊上方" title="返回目前區塊上方" hidden>返回'));
 assert.ok(!html.includes('返回頂端'));
+assert.ok(html.includes('aria-label="返回個股內頁上方" title="返回個股內頁上方"'));
 assert.ok(html.indexOf('id="page-return"')<html.indexOf('id="detail-modal"'));
 assert.ok(css.includes('scroll-margin-top:12px')&&css.includes('safe-area-inset-bottom'));
 // The static modal return is the only bottom-right control: the legacy accordion
@@ -38,6 +46,8 @@ assert.ok(css.includes('scroll-margin-top:12px')&&css.includes('safe-area-inset-
 const collapse=fs.readFileSync('detail-collapse.js','utf8');
 assert.equal((html.match(/id="detail-return"/g)||[]).length,1);
 assert.ok(!collapse.includes('detail-floating-back'));
+assert.ok(/id="detail-close"[^>]*>×<\/button>/.test(html));
+assert.ok(css.includes('.detail-modal #detail-close{box-sizing:border-box;width:44px;min-width:44px'));
 assert.ok(css.includes('.detail-modal #detail{padding-bottom:90px}'));
 
 console.log('Section-local return, nested accordion, hidden rows, modal and reduced-motion passed.');

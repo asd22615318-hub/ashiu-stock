@@ -249,7 +249,10 @@
     target.scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});
   });
   detailReturn?.addEventListener('click',()=>{
-    if(dialog?.open)dialog.close(); // Existing detail close restores the invoking list and filters.
+    if(!dialog?.open)return;
+    // Scroll the stock's own dialog, without closing it or resetting expanded cards.
+    const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    dialog.scrollTo({top:0,behavior:reduced?'instant':'smooth'});
   });
   window.addEventListener('scroll',schedule,{passive:true});
   window.addEventListener('resize',schedule);
