@@ -2,7 +2,7 @@ name: Isolated bottom strategy research
 on:
   push:
     branches: ['research/bottom-backtest-20270101']
-    paths: ['research/bottom-backtest.py', '.github/workflows/bottom-backtest-research.yml']
+    paths: ['research/bottom-backtest*.py', '.github/workflows/bottom-backtest-research.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,5 +12,5 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - name: Evaluate actual snapshot
-        run: python3 research/bottom-backtest.py
+      - name: Evaluate market and trend filters on same actual snapshot
+        run: python3 research/bottom-backtest-v2.py
