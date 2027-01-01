@@ -33,4 +33,11 @@ assert.ok(html.includes('aria-label="返回目前區塊上方" title="返回目�
 assert.ok(!html.includes('返回頂端'));
 assert.ok(html.indexOf('id="page-return"')<html.indexOf('id="detail-modal"'));
 assert.ok(css.includes('scroll-margin-top:12px')&&css.includes('safe-area-inset-bottom'));
+// The static modal return is the only bottom-right control: the legacy accordion
+// script must not inject a second floating return into the same dialog.
+const collapse=fs.readFileSync('detail-collapse.js','utf8');
+assert.equal((html.match(/id="detail-return"/g)||[]).length,1);
+assert.ok(!collapse.includes('detail-floating-back'));
+assert.ok(css.includes('.detail-modal #detail{padding-bottom:90px}'));
+
 console.log('Section-local return, nested accordion, hidden rows, modal and reduced-motion passed.');
