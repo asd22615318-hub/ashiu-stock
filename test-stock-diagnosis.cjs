@@ -142,3 +142,32 @@ assert.equal(ibpPlan.primary.label,'MA5');assert.equal(ibpPlan.primary.price,75)
 assert.equal(ibpPlan.smcRanked[0].price,75.8);assert.equal(ibpPlan.smcRanked[1].price,75.5);
 assert.ok(sdSource.includes('主要防守（日 K）')&&sdSource.includes('輔助防守（SMC）')&&sdSource.includes('sd-defense-row'));
 console.log('8050 verified daily fixture: MA5 remains first while nearer synthetic SMC is independently ranked.');
+
+// Regression: actual 3715 DAILY OHLCV, publicly verified for 2026-12-31 and prior five sessions.
+// The strict screener flag remains false, while diagnosis has a separate candidate.
+const dyBars=[
+ {date:'2026-12-23',open:148,high:156,low:139.5,close:151.5,volume:25061673},
+ {date:'2026-12-24',open:155,high:160.5,low:148,close:159.5,volume:31391697},
+ {date:'2026-12-28',open:155,high:159.5,low:146.5,close:149,volume:16852811},
+ {date:'2026-12-29',open:152,high:157.5,low:151.5,close:154.5,volume:11757940},
+ {date:'2026-12-30',open:153.5,high:160,low:150.5,close:157.5,volume:12728655},
+ {date:'2026-12-31',open:154,high:169,low:154,close:163.5,volume:20757186}];
+const dy={code:'3715',bars:dyBars,signals:{sword:false}};
+const dyData=assess(dy),dyPlan=defensePlan(dyData);
+assert.equal(dy.signals.sword,false);
+assert.equal(dyData.swordCandidate,true);
+assert.ok(Math.abs(dyData.swordEvidence.wick-36.6666666667)<.000001);
+assert.ok(Math.abs(dyData.swordEvidence.volumeRatio-1.06128422)<.000001);
+assert.equal(dyPlan.primary.label,'紅劍 · 劍柄');assert.equal(dyPlan.primary.price,163.5);
+const {diagnosisSword}=ctx.window.stockDiagnosisModel;
+const prior=Array.from({length:5},()=>({volume:100}));
+function check(t){return diagnosisSword(t,[...prior,t]);}
+assert.equal(check({open:100,high:110,low:100,close:107,volume:100}).passes,true);
+assert.equal(check({open:100,high:110,low:100,close:107.1,volume:100}).passes,false);
+assert.equal(check({open:100,high:110,low:100,close:107,volume:99}).passes,false);
+assert.equal(check({open:108,high:110,low:100,close:107,volume:100}).passes,false);
+assert.equal(check({open:100,high:110,low:100,close:107,volume:null}).passes,false);
+assert.equal(diagnosisSword(dyBars.at(-1),dyBars.slice(-5)).passes,false);
+assert.equal(diagnosisSword(dyBars.at(-1),dyBars.map((b,i)=>i===0?{...b,volume:null}:b)).passes,false);
+assert.ok(fs.readFileSync('app.js','utf8').includes('volPeriod:5,shrinkRatio:1,burstRatio:2,tolerance:2.5,highPeriod:20,wick:40'));
+console.log('Diagnosis-only red sword thresholds, 3715 actual OHLCV, strict screener unchanged, missing data and edge conditions passed.');

@@ -42,7 +42,19 @@
     return {period,eps,ttmEps,priorTtmEps,margin,growth,growthStatus,growthBasis,ttmApprox:q!==4};
   }
   // Short-swing reference: a distant oldest candle may make the three-day low too wide.
-  const TWO_K_GAP=3,DEFENSE_MA_NEAR=2.5,SWORD_GAP=3,TODAY_LOW_NEAR=2.5;
+  const TWO_K_GAP=3,DEFENSE_MA_NEAR=2.5,SWORD_GAP=3,TODAY_LOW_NEAR=2.5,DIAGNOSIS_SWORD_WICK=30,DIAGNOSIS_SWORD_VOLUME=1;
+  // Diagnosis-only red-sword defense. Never change the screener's stricter sword signal.
+  function diagnosisSword(t,bars){
+    const {open,high,low,close,volume}=t||{};
+    const valid=[open,high,low,close].every(validPrice)&&low<=Math.min(open,close)&&high>=Math.max(open,close)&&high>low;
+    const red=valid&&close>open;
+    const wick=valid?(high-Math.max(open,close))/(high-low)*100:null;
+    const prev=bars.slice(-6,-1).map(b=>b.volume);
+    const mean=prev.length===5&&prev.every(v=>finite(v)&&v>=0)?average(prev):null;
+    const volumeRatio=finite(volume)&&volume>0&&validPrice(mean)?volume/mean:null;
+    const passes=red&&wick+1e-9>=DIAGNOSIS_SWORD_WICK&&volumeRatio!==null&&volumeRatio+1e-9>=DIAGNOSIS_SWORD_VOLUME;
+    return {red,wick,volumeRatio,passes};
+  }
   function defensePlan(d,{smc=null,stale=false}={}){
     const close=d.t?.close,below=v=>validPrice(v)&&validPrice(close)&&v<=close;
     const candidate=(label,price)=>below(price)?{label,price,distance:(1-price/close)*100}:null;
@@ -53,7 +65,7 @@
     const maCandidate=(label,price)=>validPrice(price)&&price<=close?{label,price,distance:Math.max(0,(1-price/close)*100),bias:Math.max(0,(close/price-1)*100)}:null;
     const averages=[maCandidate('MA5',d.ma5),maCandidate('MA10',d.ma10),maCandidate('MA20',d.ma20),maCandidate('MA60',d.ma60)].filter(Boolean);
     const eligibleMA=averages.filter(q=>q.bias<=DEFENSE_MA_NEAR+1e-9);
-    // Use the existing red-sword candidate only on the latest completed daily candle.
+    // Use the diagnosis-only candidate on the latest completed daily candle.
     const {open,high,low}=d.t;
     const sword=d.swordCandidate&&[open,high,low].every(validPrice)&&low<=open&&open<close&&high>close
       ?{low,handle:close,spread:(close/low-1)*100}:null;
@@ -92,6 +104,7 @@
     const threeLow=low3.length===3&&low3.every(validPrice)?Math.min(...low3):null;
     const low2=bars.slice(-2).map(b=>b.low),twoLow=low2.length===2&&low2.every(validPrice)?Math.min(...low2):null;
     const last=bars.at(-1),defenseAligned=dateOK(t.date)&&last?.date===t.date&&validPrice(t.close)&&last.close===t.close;
+    const swordEvidence=diagnosisSword(t,bars);
     const w=weeks.at(-1),p=weeks.at(-2);
     const holdingAt=(week,threshold)=>{const v=week?.stocks?.[s.code]?.[threshold];return dateOK(week?.date)&&!week?.invalid_stocks?.[s.code]&&finite(v)&&v>=0&&v<=100?v:null;};
     const holdingChange=threshold=>{
@@ -118,13 +131,13 @@
     const status=usable.length<3?'資料待齊':up-down>=2?'偏強':down-up>=2?'偏弱':'中性';
     const membership=[...groups].filter(([,codes])=>codes.has(s.code)).map(([name])=>name);
     const exactVal=valuation?.date===t.date?valuation:null;
-    return {t,prev,ma5,ma10,ma20,ma60,twoLow,threeLow,defenseAligned,swordCandidate:s.signals?.sword===true,monthBias:bias(t.close,ma20),quarterBias:bias(t.close,ma60),
+    return {t,prev,ma5,ma10,ma20,ma60,twoLow,threeLow,defenseAligned,swordCandidate:swordEvidence.passes,swordEvidence,monthBias:bias(t.close,ma20),quarterBias:bias(t.close,ma60),
       score,known:s.known,missing:s.missing,holding,delta,holdings400,holdings1000,holdingTrend,week:w?.date,priorWeek:p?.date,
       daily,five,dayDate:institution?.date,fiveDates:flow?.dates,dayAligned,fiveAligned,revenue,streak:monthlyStreak(revenue),
       membership,valuation:valuation||null,valuationAligned:!!exactVal,valuationDate:valuation?.date,relative:exactVal&&relative?.status==='ready'?relative:null,relativeReason:!exactVal?'估值與行情日期未對齊':relative?.reason||'同業比較資料不足',
       status,up,down,available:usable.length,signals,change:finite(s.change)?s.change:validPrice(t.close)&&validPrice(prev.close)?(t.close/prev.close-1)*100:null};
   }
-  window.stockDiagnosisModel={assess,monthlyStreak,financialMetrics,defensePlan};
+  window.stockDiagnosisModel={assess,monthlyStreak,financialMetrics,defensePlan,diagnosisSword};
   const root=document.getElementById('stock-diagnosis');
   if(!root)return;
   const toggle=root.querySelector('#stock-diagnosis-toggle'),content=root.querySelector('#stock-diagnosis-content');
@@ -173,8 +186,8 @@
       '<div class="sd-defense-section sd-defense-daily"><h5>主要防守（日 K）</h5>'+tableHead+(mainRows||'<p class="sd-muted">無符合條件的日線防守位</p>')+note(plan.reason)+'</div>'+
       '<div class="sd-defense-section sd-defense-aux"><h5>輔助防守（SMC）</h5>'+tableHead+(smcRows||'<p class="sd-muted">同日有效區間待補</p>')+'</div>'+
       '<div class="sd-defense-levels">'+fact('當天低點（1K 低）',closeFact(d.t?.low,'sd-value-low1',plan.levels?.today))+fact('近 2K 低',closeFact(d.twoLow,'sd-value-low2',plan.levels?.two))+fact('近 3K 低',closeFact(d.threeLow,'sd-value-low3',plan.levels?.three))+fact('2K／3K 低差距',plan.gap===null?mutedText():number(plan.gap,2)+'%')+'</div>'+
-      (plan.sword?'<div class="sd-defense-levels">'+fact('紅劍・劍低',coloredNumber(plan.sword.low,'sd-value-low3'))+fact('紅劍・劍柄',coloredNumber(plan.sword.handle,'sd-value-ma5'))+fact('劍柄／劍低差距',number(plan.sword.spread,2)+'%')+'</div>'+note('沿用既有紅劍候選，起漲第一根仍需人工確認。'):'')+
-      note('統一以最近已完成日 K 收盤為基準（不使用盤中或隔日價格）；日線與 SMC 各自按（收盤−防守）÷收盤由小到大排序。SMC 防守價為區間下緣，不參與日線排名。紅劍：劍柄÷劍低−1≤'+SWORD_GAP+'% 守劍低，超過守劍柄。均線：收盤≥MA5／10／20／60 且正乖離≤'+DEFENSE_MA_NEAR+'%。1K：收盤距當天低點≤'+TODAY_LOW_NEAR+'%。3K 低較 2K 低低至少 '+TWO_K_GAP+'% 時改採 2K，3K 列為備用；否則採 3K。門檻未經回測；估算距離不是實際損益，未含成交滑價與成本。')+'</div>';
+      (plan.sword?'<div class="sd-defense-levels">'+fact('紅劍・劍低',coloredNumber(plan.sword.low,'sd-value-low3'))+fact('紅劍・劍柄',coloredNumber(plan.sword.handle,'sd-value-ma5'))+fact('劍柄／劍低差距',number(plan.sword.spread,2)+'%')+'</div>'+note('問診紅劍候選：上影線占振幅 '+number(d.swordEvidence?.wick,2)+'%，量比 '+number(d.swordEvidence?.volumeRatio,2)+' 倍（前5日）；起漲第一根仍需人工確認。'):d.swordEvidence?.red?note('問診紅劍未符合或日線待齊：上影線 '+number(d.swordEvidence.wick,2)+'%，前5日量比 '+number(d.swordEvidence.volumeRatio,2)+' 倍。'):'')+
+      note('統一以最近已完成日 K 收盤為基準（不使用盤中或隔日價格）；日線與 SMC 各自按（收盤−防守）÷收盤由小到大排序。SMC 防守價為區間下緣，不參與日線排名。問診紅劍候選：紅 K、上影線≥'+DIAGNOSIS_SWORD_WICK+'%、量比≥'+DIAGNOSIS_SWORD_VOLUME+'（前5日均量），不影響原型態篩選。劍柄÷劍低−1≤'+SWORD_GAP+'% 守劍低，超過守劍柄。均線：收盤≥MA5／10／20／60 且正乖離≤'+DEFENSE_MA_NEAR+'%。1K：收盤距當天低點≤'+TODAY_LOW_NEAR+'%。3K 低較 2K 低低至少 '+TWO_K_GAP+'% 時改採 2K，3K 列為備用；否則採 3K。門檻未經回測；估算距離不是實際損益，未含成交滑價與成本。')+'</div>';
   }
   function renderDiagnosisSmc(s,el,onModel){
     if(!el)return;
