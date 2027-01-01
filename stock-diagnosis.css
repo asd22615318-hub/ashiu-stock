@@ -86,3 +86,13 @@ body:has(#page-return:not([hidden])) .observation-top,body:has(#page-return:not(
 #stock-diagnosis .sd-valuation-cheap{color:#77e7c2}
 #stock-diagnosis .sd-valuation-fair{color:#f5d875}
 #stock-diagnosis .sd-valuation-expensive{color:#ffaf93}
+
+/* Defense reference inside the overall diagnosis: compact and horizontal on phones. */
+#stock-diagnosis .sd-defense-panel{margin-top:12px;padding:10px;border:1px solid #8b7950;border-radius:8px;background:#29262a}
+#stock-diagnosis .sd-defense-panel h4{margin:0 0 5px;color:#ffdc82;font-size:15px}
+#stock-diagnosis .sd-defense-main{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:13px}
+#stock-diagnosis .sd-defense-price{color:#ffdc82;font-size:20px;font-variant-numeric:tabular-nums}
+#stock-diagnosis .sd-defense-label{color:#ffd27b;font-weight:700}
+#stock-diagnosis .sd-defense-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:4px 10px;margin-top:6px}
+#stock-diagnosis .sd-value-low2{color:#ffb17c}
+@media(max-width:480px){#stock-diagnosis .sd-defense-panel{padding:8px}#stock-diagnosis .sd-defense-price{font-size:18px}}

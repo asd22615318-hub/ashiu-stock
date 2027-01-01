@@ -41,11 +41,36 @@
     const margin=finite(revenue)&&revenue>0&&finite(operating)?operating/revenue*100:null;
     return {period,eps,ttmEps,priorTtmEps,margin,growth,growthStatus,growthBasis,ttmApprox:q!==4};
   }
+  // Short-swing reference: a distant oldest candle may make the three-day low too wide.
+  const TWO_K_GAP=3;
+  function defensePlan(d,{smc=null,stale=false}={}){
+    const close=d.t?.close,below=v=>validPrice(v)&&validPrice(close)&&v<close;
+    const candidate=(label,price)=>below(price)?{label,price,distance:(1-price/close)*100}:null;
+    const gap=validPrice(d.twoLow)&&validPrice(d.threeLow)&&d.threeLow<=d.twoLow?(d.twoLow-d.threeLow)/d.twoLow*100:null;
+    if(stale||!validPrice(close)||!d.defenseAligned)return {primary:null,backup:null,smc:null,gap,reason:stale?'行情較舊，暫不判定':!validPrice(close)?'收盤價待補':'日線日期／收盤不一致，暫不判定'};
+    const two=candidate('2K 低',d.twoLow),three=candidate('3K 低',d.threeLow);
+    const five=candidate('MA5',d.ma5),ten=candidate('MA10',d.ma10),month=candidate('MA20',d.ma20);
+    let primary=null,reason='';
+    if(two&&three&&gap!==null&&gap+1e-9>=TWO_K_GAP){
+      primary=two;reason='最早一根日 K 低點拉遠 3K 防守，改採近 2K 低';
+    }else if(three){primary=three;reason='3K 低未達切換門檻，維持三日低點';}
+    else if(two){primary=two;reason='3K 低資料不足或不在收盤下方，暫以 2K 低參考';}
+    else if(five||ten||month){primary=five||ten||month;reason='K 棒低點待補或不在收盤下方，採可用均線參考';}
+    const aligned=smc?.dailyDate===d.t.date&&(!smc.hasMinutes||smc.minuteDate===d.t.date);
+    const zones=aligned&&Array.isArray(smc.displaySupport)?smc.displaySupport.filter(z=>below(z.low)&&validPrice(z.high)&&z.high>=z.low&&z.high<=close&&Array.isArray(z.periods)&&z.periods.length).sort((a,b)=>b.periods.length-a.periods.length||b.high-a.high):[];
+    const zone=zones[0]||null;
+    const smcRef=zone?{...candidate('SMC 支撐下緣',zone.low),high:zone.high,periods:zone.periods}:null;
+    if(!primary&&smcRef){primary=smcRef;reason='日線低點與均線均無可用防守價，參考同日 SMC 支撐下緣';}
+    const backup=primary?[three,two,five,ten,month,smcRef].filter(q=>q&&q.price<primary.price).sort((a,b)=>b.price-a.price)[0]||null:null;
+    return {primary,backup,smc:smcRef,gap,reason:reason||'尚無低於收盤價的有效參考位'};
+  }
   function assess(s,{revenue=null,weeks=[],institution=null,flow=null,groups=new Map(),valuation=null,relative=null}={}){
     const t=s.t||s.bars?.at(-1)||{},prev=s.prev||s.bars?.at(-2)||{},bars=s.bars||[];
     const ma=n=>{const v=bars.slice(-n).map(b=>b.close);return v.length===n&&v.every(validPrice)?average(v):null;};
     const ma5=ma(5),ma10=ma(10),ma20=ma(20),ma60=ma(60),low3=bars.slice(-3).map(b=>b.low);
     const threeLow=low3.length===3&&low3.every(validPrice)?Math.min(...low3):null;
+    const low2=bars.slice(-2).map(b=>b.low),twoLow=low2.length===2&&low2.every(validPrice)?Math.min(...low2):null;
+    const last=bars.at(-1),defenseAligned=dateOK(t.date)&&last?.date===t.date&&validPrice(t.close)&&last.close===t.close;
     const w=weeks.at(-1),p=weeks.at(-2);
     const holdingAt=(week,threshold)=>{const v=week?.stocks?.[s.code]?.[threshold];return dateOK(week?.date)&&!week?.invalid_stocks?.[s.code]&&finite(v)&&v>=0&&v<=100?v:null;};
     const holdingChange=threshold=>{
@@ -72,13 +97,13 @@
     const status=usable.length<3?'資料待齊':up-down>=2?'偏強':down-up>=2?'偏弱':'中性';
     const membership=[...groups].filter(([,codes])=>codes.has(s.code)).map(([name])=>name);
     const exactVal=valuation?.date===t.date?valuation:null;
-    return {t,prev,ma5,ma10,ma20,ma60,threeLow,monthBias:bias(t.close,ma20),quarterBias:bias(t.close,ma60),
+    return {t,prev,ma5,ma10,ma20,ma60,twoLow,threeLow,defenseAligned,monthBias:bias(t.close,ma20),quarterBias:bias(t.close,ma60),
       score,known:s.known,missing:s.missing,holding,delta,holdings400,holdings1000,holdingTrend,week:w?.date,priorWeek:p?.date,
       daily,five,dayDate:institution?.date,fiveDates:flow?.dates,dayAligned,fiveAligned,revenue,streak:monthlyStreak(revenue),
       membership,valuation:valuation||null,valuationAligned:!!exactVal,valuationDate:valuation?.date,relative:exactVal&&relative?.status==='ready'?relative:null,relativeReason:!exactVal?'估值與行情日期未對齊':relative?.reason||'同業比較資料不足',
       status,up,down,available:usable.length,signals,change:finite(s.change)?s.change:validPrice(t.close)&&validPrice(prev.close)?(t.close/prev.close-1)*100:null};
   }
-  window.stockDiagnosisModel={assess,monthlyStreak,financialMetrics};
+  window.stockDiagnosisModel={assess,monthlyStreak,financialMetrics,defensePlan};
   const root=document.getElementById('stock-diagnosis');
   if(!root)return;
   const toggle=root.querySelector('#stock-diagnosis-toggle'),content=root.querySelector('#stock-diagnosis-content');
@@ -116,10 +141,19 @@
   const lights=(values,labels,kind)=>'<div class="sd-lights">'+labels.map((label,i)=>'<span class="sd-light '+(values?.[i]===true?kind:values?.[i]===false?'sd-off':'sd-unknown')+'" title="'+text(label+'：'+(values?.[i]===true?'符合':values?.[i]===false?'不符合':'待補'))+'">'+text(label)+'</span>').join('')+'</div>';
   const periodLabel=p=>p==='day'?'日 K':p==='week'?'週 K':p+' 分 K';
   const zonePrice=z=>z?number(z.low)+'～'+number(z.high):'—';
-  function renderDiagnosisSmc(s,el){
+  function defenseHtml(d,stale,smc){
+    const plan=defensePlan(d,{stale,smc});
+    const priceLine=q=>q?'<strong class="sd-defense-price">'+number(q.price,2)+'</strong> <span class="sd-defense-label">'+text(q.label)+'</span> · 距收盤 '+number(q.distance,2)+'%':mutedText('無有效參考位');
+    return '<div class="sd-defense-panel"><h4>建議防守位置</h4><div class="sd-defense-main">'+priceLine(plan.primary)+'</div>'+note(plan.reason)+
+      '<div class="sd-defense-levels">'+fact('近 2K 低',coloredNumber(d.twoLow,'sd-value-low2'))+fact('近 3K 低',coloredNumber(d.threeLow,'sd-value-low3'))+fact('2K／3K 低差距',plan.gap===null?mutedText():number(plan.gap,2)+'%')+'</div>'+
+      fact('備用防守',priceLine(plan.backup))+fact('SMC 支撐',plan.smc?coloredNumber(plan.smc.price,'sd-value-low3')+'～'+number(plan.smc.high)+' · '+text(plan.smc.periods.map(periodLabel).join('、')):mutedText('同日有效區間待補'))+
+      note('採最近已完成日 K（含當日）；3K 低較 2K 低低至少 '+TWO_K_GAP+'% 時改守 2K，否則先看 3K。門檻為本站暫定規則，未經回測；距離按收盤估算，非保證支撐或交易指令。')+'</div>';
+  }
+  function renderDiagnosisSmc(s,el,onModel){
     if(!el)return;
     if(typeof smcDiagnosisModel!=='function'||typeof smcLoadMinutes!=='function'){el.innerHTML=note('SMC 模組尚未載入，請重新整理網頁。');return;}
     function paint(m,message,source,range){
+      onModel?.(m);
       const status=m.hasMinutes?'分 K '+m.minuteStart+' ～ '+smcStamp(m.minuteEnd)+' · '+source+(range==='5d'?'（近月來源暫不可用，改用近五日）':''):m.stale?'分 K '+m.minuteDate+' 早於日線 '+m.dailyDate+'，暫不納入共振。':message;
       const zoneCard=(list,side,label)=>'<div class="sd-smc-side '+side+'"><h4>'+label+'</h4>'+ (list.length?list.map(z=>'<div class="sd-smc-zone"><div><strong>'+zonePrice(z)+'</strong><span class="'+(z.periods.length>1?'sd-smc-multi':'sd-smc-single')+'">'+(z.periods.length>1?z.periods.length+' 週期共振':'單週期')+'</span></div><small>'+text(z.periods.map(periodLabel).join('、'))+' · 距參考價 '+number(z.distance)+'%</small><small>'+text(z.sources.map(x=>periodLabel(x.period)+' '+x.type).join('、'))+'</small></div>').join(''):'<p class="sd-muted">'+(m.hasMinutes?'尚無有效區間':'分 K 待補；日／週 K 尚無有效區間')+'</p>')+'</div>';
       const rowZone=(z,insufficient)=>z?'<strong>'+zonePrice(z)+'</strong><small>'+text(z.type)+'</small>':'<span class="sd-muted">'+(insufficient?'資料不足':'未形成')+'</span>';
@@ -132,7 +166,7 @@
         '<details class="sd-smc-details"><summary>查看各週期最近有效區間</summary><div class="sd-smc-row sd-smc-head"><b>週期</b><b>支撐</b><b>壓力</b></div>'+rows+'</details>'+
         note('沿用結構高低點、OB、FVG。僅列已確認且未失效的區間。距參考價 15% 內、至少兩種分 K 重疊者優先；其餘以最近的單週期有效區間補足，各最多 3 區。沒有有效分 K 區間時，以日／週 K 作參考（週 K 含本週截至日線），不算分 K 共振。優先取近一個月 5 分 K，至少 22 根完整 K 棒才確認結構；各分 K 同源合成，並非獨立訊號。')+
         (m.hasMinutes?'':'<button type="button" class="ghost sd-smc-retry" data-smc-retry>重新載入分 K</button>');
-      el.querySelector('[data-smc-retry]')?.addEventListener('click',()=>renderDiagnosisSmc(s,el));
+      el.querySelector('[data-smc-retry]')?.addEventListener('click',()=>renderDiagnosisSmc(s,el,onModel));
     }
     const cache=typeof smcMinuteCache!=='undefined'?smcMinuteCache.get(s.code+':'+s.market):null;
     if(cache&&Date.now()-cache.loaded<120000){paint(smcDiagnosisModel(s,cache.bars),'分 K 待補',cache.source,cache.range);return;}
@@ -155,7 +189,7 @@
     const price='<div class="sd-price"><strong>'+number(d.t.close)+'</strong>'+signed(d.change,'%')+'</div>';
     const statusClass=d.status==='偏強'?'sd-up':d.status==='偏弱'?'sd-down':d.status==='中性'?'sd-amber':'sd-muted';
     const summary='<div class="sd-overview"><div><span class="sd-code">'+text(s.code)+' · '+text(s.market||'未分類')+'</span><h3>'+text(s.name)+'</h3></div>'+price+'<p>'+text(d.t.date)+' 收盤 · 昨收 '+number(d.prev.close)+' · 成交 '+number(d.t.volume,0)+' 張'+(stale?' · 行情較舊':'')+'</p><button class="ghost" type="button" data-sd-detail>完整個股資訊</button></div>';
-    const status=tile('綜合問診','<div class="sd-summary"><strong class="'+statusClass+'">'+text(d.status)+'</strong><span><b class="sd-up">偏多 '+d.up+'</b> · <b class="sd-down">偏空 '+d.down+'</b> · 有效 '+d.available+'/4</span></div>'+note('本站四項摘要：均線≥12／≤6；大戶週增≥+2／≤−2 個百分點；營收年增≥+20%／≤−20%；同日與近5日法人同向。每項偏多、偏空或中性，至少3項有效；多空數差≥2為偏強／偏弱，其餘中性。非原圖評分，也不代表買賣訊號。'),true);
+    const status=tile('綜合問診','<div class="sd-summary"><strong class="'+statusClass+'">'+text(d.status)+'</strong><span><b class="sd-up">偏多 '+d.up+'</b> · <b class="sd-down">偏空 '+d.down+'</b> · 有效 '+d.available+'/4</span></div><div class="sd-defense-content">'+defenseHtml(d,stale,null)+'</div>'+note('本站四項摘要：均線≥12／≤6；大戶週增≥+2／≤−2 個百分點；營收年增≥+20%／≤−20%；同日與近5日法人同向。每項偏多、偏空或中性，至少3項有效；多空數差≥2為偏強／偏弱，其餘中性。非原圖評分，也不代表買賣訊號。'),true);
     const maTile=tile('均線與乖離','<div class="sd-big sd-amber">'+score+'</div>'+fact('月線乖離',signed(d.monthBias,'%'))+fact('季線乖離',signed(d.quarterBias,'%'))+
       '<small class="sd-note">站上均線</small>'+lights(s.stand,['5','10','20','60','120','240'],'sd-gold')+
       '<small class="sd-note">收盤創高</small>'+lights(s.fresh,['5','10','20','60','120','360'],'sd-red')+
@@ -180,10 +214,11 @@
       fact('獲利成長'+(fin?' · '+fin.growthBasis:''),growthValue)+
       fact('本年累計營益率',finite(fin?.margin)?signed(fin.margin,'%'):mutedText(fin?'不適用／未公布':finMissing))+
       fact('近四季推算本益比',ttmPe)+note((v?'官方估值日 '+v.date+(d.valuationAligned?'':'（與行情不同，暫不做同業比較）'):'官方估值尚未齊')+'；'+(fin?'財報截至 '+fin.period+'，來源：證交所／櫃買中心官方累計財報。非年度末四季 EPS 以累計差額估算，股本變動可能有差異。':'財報來源：證交所／櫃買中心。')+' 推算 PE 為歷史獲利口徑，非預估本益比。上櫃歷史未驗證時僅顯示當期。'));
-    const defense=tile('價格參考線',fact('5 日線',coloredNumber(d.ma5,'sd-value-ma5'))+fact('10 日線',coloredNumber(d.ma10,'sd-value-ma10'))+fact('月線（20 日）',coloredNumber(d.ma20,'sd-value-ma20'))+fact('季線（60 日）',coloredNumber(d.ma60,'sd-value-ma60'))+fact('近三根日 K 低點',coloredNumber(d.threeLow,'sd-value-low3'))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
+    const defense=tile('價格參考線',fact('5 日線',coloredNumber(d.ma5,'sd-value-ma5'))+fact('10 日線',coloredNumber(d.ma10,'sd-value-ma10'))+fact('月線（20 日）',coloredNumber(d.ma20,'sd-value-ma20'))+fact('季線（60 日）',coloredNumber(d.ma60,'sd-value-ma60'))+fact('近兩根日 K 低點',coloredNumber(d.twoLow,'sd-value-low2'))+fact('近三根日 K 低點',coloredNumber(d.threeLow,'sd-value-low3'))+note('按當日已完成日線計算；只是技術參考位，不是保證支撐或停損指令。'));
     const smcTile=tile('SMC 支撐壓力（含共振）','<div class="sd-smc-content"></div>',true);
     out.innerHTML=summary+'<div class="sd-grid">'+status+maTile+holdings+inst+rev+group+val+defense+smcTile+'</div>';
-    renderDiagnosisSmc(s,out.querySelector('.sd-smc-content'));
+    const defenseEl=out.querySelector('.sd-defense-content');
+    renderDiagnosisSmc(s,out.querySelector('.sd-smc-content'),m=>{if(defenseEl&&out.querySelector('.sd-defense-content')===defenseEl)defenseEl.innerHTML=defenseHtml(d,stale,m);});
     out.querySelector('[data-sd-detail]')?.addEventListener('click',e=>openStockDetail(s,e.currentTarget));
   }
   function search(){
