@@ -34,6 +34,17 @@ assert.equal(dialog.open,true);assert.equal(closed,0);assert.equal(scroll,oldScr
 dialog.scrollTop=800;window.matchMedia=()=>({matches:true});handler['detail-click']();
 assert.equal(dialog.scrollTop,0);assert.equal(detailScroll.behavior,'instant');assert.equal(dialog.open,true);
 dialog.open=false;detailScroll=null;handler['detail-click']();assert.equal(detailScroll,null);
+// Each dynamically generated inner page must scroll itself, not the parent page or stock dialog.
+for(const id of ['rv2-dialog','revenue-search-dialog','cb-search-dialog']){
+ const inner={id,open:true,scrollTop:750,scrollTo(opts){this.scrollTop=opts.top;this.last=opts;}};
+ const control={closest:sel=>sel==='dialog'?inner:null};
+ const target={closest:sel=>sel==='[data-dialog-return]'?control:null};
+ window.matchMedia=()=>({matches:false});
+ documentEvents.click({target});
+ assert.equal(inner.scrollTop,0);assert.equal(inner.last.behavior,'smooth');assert.equal(inner.open,true);
+ assert.equal(scroll,oldScroll);assert.equal(dialog.open,false);
+ inner.open=false;inner.last=null;documentEvents.click({target});assert.equal(inner.last,null);
+}
 modalOpen=false;rows=[];update();assert.equal(button.hidden,true);
 const html=fs.readFileSync('index.html','utf8'),css=fs.readFileSync('stock-diagnosis.css','utf8');
 assert.ok(html.includes('aria-label="返回目前區塊上方" title="返回目前區塊上方" hidden>返回'));
@@ -46,6 +57,21 @@ assert.ok(css.includes('scroll-margin-top:12px')&&css.includes('safe-area-inset-
 const collapse=fs.readFileSync('detail-collapse.js','utf8');
 assert.equal((html.match(/id="detail-return"/g)||[]).length,1);
 assert.ok(!collapse.includes('detail-floating-back'));
+assert.ok(!collapse.includes('stock-list-floating-back'));
+assert.ok(!html.includes('id="observation-top"'));
+assert.ok(!fs.readFileSync('app.js','utf8').includes('updateObservationTop'));
+for(const [path,ids] of [['revenue-radar.js',['rv2-dialog','revenue-search-dialog']],['convertible-radar.js',['cb-search-dialog']]]){
+ const src=fs.readFileSync(path,'utf8');
+ assert.ok(!src.includes('id="cb-watch-return"'));
+ for(const id of ids){
+  const start=src.indexOf('<dialog id="'+id+'"'),end=src.indexOf('</dialog>',start);
+  assert.ok(start>=0&&end>start,id);
+  const inner=src.slice(start,end);
+  assert.equal((inner.match(/data-dialog-return/g)||[]).length,1,id);
+  assert.equal((inner.match(/class="dialog-close-x"/g)||[]).length,1,id);
+  assert.ok(!inner.includes('× 返回'),id);
+ }
+}
 assert.ok(/id="detail-close"[^>]*>×<\/button>/.test(html));
 assert.ok(css.includes('.detail-modal #detail-close{box-sizing:border-box;width:44px;min-width:44px'));
 assert.ok(css.includes('.detail-modal #detail{padding-bottom:90px}'));

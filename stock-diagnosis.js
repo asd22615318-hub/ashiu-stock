@@ -323,16 +323,22 @@
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     target.scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});
   });
-  detailReturn?.addEventListener('click',()=>{
-    if(!dialog?.open)return;
-    // Scroll the stock's own dialog, without closing it or resetting expanded cards.
+  function returnToDialogTop(current){
+    if(!current?.open)return;
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    dialog.scrollTo({top:0,behavior:reduced?'instant':'smooth'});
+    current.scrollTo({top:0,behavior:reduced?'instant':'smooth'});
+  }
+  detailReturn?.addEventListener('click',()=>returnToDialogTop(dialog));
+  // Dynamic revenue and convertible dialogs are rebuilt after data or filter changes.
+  // Delegate their single return action to their own open dialog, never the page.
+  document.addEventListener('click',event=>{
+    const control=event.target?.closest?.('[data-dialog-return]');
+    if(control)returnToDialogTop(control.closest('dialog'));
+    schedule();
   });
   window.addEventListener('scroll',schedule,{passive:true});
   window.addEventListener('resize',schedule);
   document.addEventListener('toggle',schedule,true);
-  document.addEventListener('click',schedule);
   document.addEventListener('close',schedule,true);
   // Dynamic radar results and disclosure panels can change height without any scroll event.
   const main=document.querySelector('main');
