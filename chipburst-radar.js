@@ -97,6 +97,7 @@
     if(ownershipMode==='chipburst')renderBurst();
   };
   window.addEventListener('cb-chip-data-ready',()=>{if(ownershipMode==='chipburst')renderBurst();});
-  fetch('broker-data.json',{cache:'no-cache'}).then(response=>{if(!response.ok)throw new Error('分點資料讀取失敗，請重新整理。');return response.json();}).then(data=>{if(data.version!==1||!Array.isArray(data.periods))throw new Error('分點資料格式錯誤。');brokerData=data;if(ownershipMode==='chipburst')renderBurst();}).catch(error=>{brokerError=error.message;if(ownershipMode==='chipburst')renderBurst();});
+  const loadSupplementalReport=()=>fetch('broker-data.json',{cache:'no-cache',priority:'low'}).then(response=>{if(!response.ok)throw new Error('分點資料讀取失敗，請重新整理。');return response.json();}).then(data=>{if(data.version!==1||!Array.isArray(data.periods))throw new Error('分點資料格式錯誤。');brokerData=data;if(ownershipMode==='chipburst')renderBurst();}).catch(error=>{brokerError=error.message;if(ownershipMode==='chipburst')renderBurst();});
+  if(typeof window.queueSupplementalData==='function')window.queueSupplementalData(loadSupplementalReport,5).catch(console.error);else loadSupplementalReport();
   if(ownershipMode==='chipburst')renderBurst();
 })();

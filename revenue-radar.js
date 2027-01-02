@@ -544,11 +544,12 @@
   };
 
   if(typeof window.addEventListener==='function')window.addEventListener('sector-heat-ready',()=>{if(!$('revenue').hidden)renderRevenue();});
-  fetch('revenue-data.json?v=' + Date.now(), { cache: 'no-store' })
+  const loadSupplementalReport=()=>fetch('revenue-data.json?v=' + Date.now(), { cache: 'no-store', priority:'low' })
     .then(response => { if (!response.ok) throw Error('營收快照尚未建立'); return response.json(); })
     .then(data => { if (!data.stocks || !data.month) throw Error('營收資料格式錯誤'); report = data; })
     .catch(cause => { error = `營收讀取失敗：${cause.message}`; })
     .finally(() => { if (!$('revenue').hidden) renderRevenue(); window.dispatchEvent?.(new Event('stock-revenue-ready')); });
+  if(typeof window.queueSupplementalData==='function')window.queueSupplementalData(loadSupplementalReport,3).catch(console.error);else loadSupplementalReport();
 })();
 
 
